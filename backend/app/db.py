@@ -11,16 +11,15 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
-    input_mode TEXT NOT NULL DEFAULT 'floorplan_and_photos',
+    room_type TEXT NOT NULL DEFAULT '오픈형 원룸',
     area_m2 REAL,
-    scale_ref_wall_id TEXT,
-    scale_ref_meters REAL,
-    meters_per_unit REAL NOT NULL DEFAULT 1.0,
+    memo TEXT NOT NULL DEFAULT '',
+    input_mode TEXT NOT NULL DEFAULT 'photos_only',
     status TEXT NOT NULL DEFAULT 'draft',
     result_type TEXT NOT NULL DEFAULT 'none',
     asset_url TEXT,
     asset_format TEXT,
-    scene_json TEXT,
+    dimensions_summary TEXT,
     error_message TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -30,15 +29,12 @@ CREATE TABLE IF NOT EXISTS project_files (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     file_kind TEXT NOT NULL,
-    room_id TEXT,
     room_label TEXT,
     original_filename TEXT NOT NULL,
     stored_path TEXT NOT NULL,
     public_url TEXT NOT NULL,
     content_type TEXT NOT NULL,
     size_bytes INTEGER NOT NULL,
-    extracted_wall_color TEXT,
-    extracted_floor_color TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -54,21 +50,6 @@ CREATE TABLE IF NOT EXISTS reconstruction_jobs (
     asset_url TEXT,
     error_message TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS placed_furniture (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    preset_type TEXT NOT NULL,
-    label TEXT NOT NULL,
-    width_cm REAL NOT NULL,
-    depth_cm REAL NOT NULL,
-    height_cm REAL NOT NULL,
-    pos_x REAL NOT NULL DEFAULT 0.0,
-    pos_y REAL NOT NULL DEFAULT 0.0,
-    pos_z REAL NOT NULL DEFAULT 0.0,
-    rot_y_deg REAL NOT NULL DEFAULT 0.0,
     updated_at TEXT NOT NULL
 );
 """

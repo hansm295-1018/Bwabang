@@ -6,7 +6,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.db import get_conn, get_storage_dir
 from app.routers.projects import row_to_file_out
-from app.schemas import FileKind, ProjectFileOut, ProjectFilePatch
+from app.schemas import FileKind, ProjectFileOut
 
 router = APIRouter(tags=["uploads"])
 
@@ -43,13 +43,12 @@ async def upload_project_files(
     project_id: str,
     files: list[UploadFile] = File(...),
     file_kind: FileKind = Form("room_photo"),
-    room_id: str | None = Form(None),
     room_label: str | None = Form(None),
 ) -> list[ProjectFileOut]:
     with get_conn() as conn:
         exists = conn.execute("SELECT id FROM projects WHERE id = ?", (project_id,)).fetchone()
         if exists is None:
-            raise HTTPException(status_code=404, detail="프로젝트를 찾을 수 없습니다.")
+            raise HTTPException(status_code=404, detail="방 프로젝트를 찾을 수 없습니다.")
 
     if not files:
         raise HTTPException(status_code=400, detail="업로드할 파일이 없습니다.")
@@ -75,14 +74,13 @@ async def upload_project_files(
             cur = conn.execute(
                 """
                 INSERT INTO project_files (
-                    project_id, file_kind, room_id, room_label,
+                    project_id, file_kind, room_label,
                     original_filename, stored_path, public_url, content_type, size_bytes, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     project_id,
                     file_kind,
-                    room_id,
                     room_label,
                     orig_name,
                     str(dst_path),
@@ -100,27 +98,6 @@ async def upload_project_files(
     if not created:
         raise HTTPException(status_code=400, detail="유효한 파일 내용이 없습니다.")
     return created
-
-
-@router.patch("/api/projects/{project_id}/files/{file_id}", response_model=ProjectFileOut)
-def patch_project_file(project_id: str, file_id: int, payload: ProjectFilePatch) -> ProjectFileOut:
-    updates = payload.model_dump(exclude_none=True)
-    if not updates:
-        raise HTTPException(status_code=400, detail="수정할 필드가 없습니다.")
-
-    with get_conn() as conn:
-        row = conn.execute(
-            "SELECT * FROM project_files WHERE id = ? AND project_id = ?",
-            (file_id, project_id),
-        ).fetchone()
-        if row is None:
-            raise HTTPException(status_code=404, detail="파일을 찾을 수 없습니다.")
-
-        cols = [f"{k} = ?" for k in updates]
-        vals = list(updates.values()) + [file_id]
-        conn.execute(f"UPDATE project_files SET {', '.join(cols)} WHERE id = ?", vals)
-        updated = conn.execute("SELECT * FROM project_files WHERE id = ?", (file_id,)).fetchone()
-    return row_to_file_out(updated)
 
 
 @router.delete("/api/projects/{project_id}/files/{file_id}")

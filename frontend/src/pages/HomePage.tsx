@@ -4,21 +4,14 @@ import { api } from '../api/client';
 import type { HealthOut, ProjectSummaryOut } from '../types/api';
 
 const STATUS_LABEL: Record<string, string> = {
-  draft: '작성 중',
-  queued: '대기 중',
-  processing: '생성 중',
-  ready: '3D 준비됨',
-  failed: '오류',
+  draft: '사진 업로드 대기',
+  queued: 'GPU 워커 대기',
+  processing: '3D 생성 중',
+  ready: '3D 보기 가능',
+  failed: '생성 실패',
 };
 
-const RESULT_LABEL: Record<string, string> = {
-  none: '미생성',
-  floorplan_json: '평면도 JSON',
-  mesh_glb: '3D 메쉬 (.glb)',
-  splat: 'Gaussian Splat',
-  pointcloud_ply: 'Point Cloud (.ply)',
-  hybrid: 'JSON + 3D 파일',
-};
+const ROOM_TYPES = ['오픈형 원룸', '분리형 원룸', '투룸', 'LH·SH 행복주택', '오피스텔'];
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -28,7 +21,9 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
+  const [roomType, setRoomType] = useState('오픈형 원룸');
   const [areaM2, setAreaM2] = useState('20');
+  const [memo, setMemo] = useState('');
   const [creating, setCreating] = useState(false);
 
   async function loadAll() {
@@ -58,11 +53,13 @@ export default function HomePage() {
       const parsedArea = areaM2.trim() ? Number(areaM2) : null;
       const proj = await api.createProject({
         title: title.trim(),
+        room_type: roomType,
         area_m2: parsedArea && parsedArea > 0 ? parsedArea : null,
+        memo: memo.trim(),
       });
       navigate(`/rooms/${proj.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '프로젝트 생성 실패');
+      setError(err instanceof Error ? err.message : '방 등록 실패');
     } finally {
       setCreating(false);
     }
@@ -79,7 +76,7 @@ export default function HomePage() {
   }
 
   async function handleDelete(projectId: string) {
-    if (!window.confirm('이 방 프로젝트를 삭제할까요?')) return;
+    if (!window.confirm('이 방을 삭제할까요?')) return;
     try {
       await api.deleteProject(projectId);
       setProjects((prev) => prev.filter((p) => p.id !== projectId));
@@ -92,14 +89,14 @@ export default function HomePage() {
     <>
       <header className="topbar">
         <div className="brand">
-          <span>🏠 평면도와 사진으로 보는 3D 집</span>
+          <span>🏠 Bwabang (봐방)</span>
           {health ? (
             <>
-              <span className="badge ready">API 연결됨 · 모드: {health.worker_mode}</span>
+              <span className="badge ready">API 연결됨 · {health.worker_mode}</span>
               {health.worker_mode === 'pull_queue' && (
                 <span className={`badge ${health.gpu_worker_online ? 'ready' : 'warn'}`}>
                   {health.gpu_worker_online
-                    ? `🟢 GPU 워커 온라인 (${health.last_worker_id ?? '연결됨'})`
+                    ? `🟢 GPU 워커 온라인 (${health.last_worker_id ?? 'VGGT'})`
                     : '🟡 GPU 워커 대기 중'}
                 </span>
               )}
@@ -108,38 +105,56 @@ export default function HomePage() {
             <span className="badge failed">백엔드 오프라인</span>
           )}
         </div>
-        <button onClick={handleSeedDemo}>⚡ 샘플 20㎡ 방 바로 열기</button>
+        <button onClick={handleSeedDemo}>⚡ 샘플 20㎡ 3D 방 보기</button>
       </header>
 
       <main className="container">
         {error && <div className="error-bar">{error}</div>}
 
-        <section className="card" style={{ marginBottom: 20 }}>
-          <div className="card-title">새 방 프로젝트 만들기</div>
+        <section className="card" style={{ marginBottom: 22 }}>
+          <div className="card-title">새 방 등록하기</div>
           <p className="muted" style={{ marginBottom: 12 }}>
-            평면도나 실내 사진을 올리고 크기를 맞춘 뒤, 3D 뷰어에서 가구 배치를 확인할 수 있습니다.
+            직방·LH·SH 공고 사진과 전용면적을 올리면 VGGT가 3D 방을 만들고, 웹에서 바로 걸어 다니며 크기를 체감할 수 있습니다.
           </p>
-          <form className="row" onSubmit={handleCreate}>
-            <input
-              type="text"
-              placeholder="방 이름 (예: 군자동 20㎡ 오픈형 원룸)"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              style={{ flex: 2, minWidth: 220 }}
-              required
-            />
-            <input
-              type="number"
-              step="0.1"
-              min="1"
-              placeholder="전용면적 (㎡)"
-              value={areaM2}
-              onChange={(e) => setAreaM2(e.target.value)}
-              style={{ width: 130 }}
-            />
-            <button type="submit" className="primary" disabled={creating}>
-              {creating ? '생성 중...' : '+ 프로젝트 만들기'}
-            </button>
+          <form style={{ display: 'flex', flexDirection: 'column', gap: 10 }} onSubmit={handleCreate}>
+            <div className="row">
+              <input
+                type="text"
+                placeholder="방 이름 (예: 군자동 20㎡ 오픈형 원룸)"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                style={{ flex: 2, minWidth: 220 }}
+                required
+              />
+              <select value={roomType} onChange={(e) => setRoomType(e.target.value)}>
+                {ROOM_TYPES.map((rt) => (
+                  <option key={rt} value={rt}>
+                    {rt}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                step="0.1"
+                min="1"
+                placeholder="전용면적 (㎡)"
+                value={areaM2}
+                onChange={(e) => setAreaM2(e.target.value)}
+                style={{ width: 125 }}
+              />
+            </div>
+            <div className="row">
+              <input
+                type="text"
+                placeholder="메모 (선택: 보증금/월세, 역 거리, 입주 조건 등)"
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
+                style={{ flex: 1, minWidth: 220 }}
+              />
+              <button type="submit" className="primary" disabled={creating}>
+                {creating ? '등록 중...' : '+ 방 만들고 사진 올리기'}
+              </button>
+            </div>
           </form>
         </section>
 
@@ -154,29 +169,42 @@ export default function HomePage() {
           ) : projects.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: 36 }}>
               <p className="muted" style={{ marginBottom: 12 }}>
-                아직 만든 방 프로젝트가 없습니다. 새 방을 만들거나 샘플 방을 바로 열어보세요.
+                아직 등록한 방이 없습니다. 새 방을 만들거나 샘플 3D 방을 먼저 열어보세요.
               </p>
               <button className="primary" onClick={handleSeedDemo}>
-                ⚡ 샘플 20㎡ 원룸 생성해 보기
+                ⚡ 샘플 20㎡ 3D 방 열어보기
               </button>
             </div>
           ) : (
             <div className="grid-3">
               {projects.map((p) => (
                 <div key={p.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {p.thumbnail_url && (
+                    <img
+                      src={p.thumbnail_url}
+                      alt={p.title}
+                      style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 10 }}
+                    />
+                  )}
                   <div className="between">
                     <span className={`badge ${p.status}`}>{STATUS_LABEL[p.status] ?? p.status}</span>
-                    <span className="badge">{RESULT_LABEL[p.result_type] ?? p.result_type}</span>
+                    <span className="badge">{p.room_type}</span>
                   </div>
                   <Link to={`/rooms/${p.id}`} style={{ fontWeight: 700, fontSize: 15 }}>
                     {p.title}
                   </Link>
                   <div className="muted">
-                    {p.area_m2 ? `전용 ${p.area_m2}㎡` : '면적 미입력'} · 파일 {p.file_count}개
+                    {p.area_m2 ? `전용 ${p.area_m2}㎡` : '면적 미입력'} · 사진 {p.file_count}장
                   </div>
+                  {p.dimensions_summary && (
+                    <div style={{ fontSize: 12, color: '#93c5fd' }}>{p.dimensions_summary}</div>
+                  )}
+                  {p.memo && <div className="muted" style={{ fontSize: 12 }}>{p.memo}</div>}
                   <div className="between" style={{ marginTop: 'auto', paddingTop: 8 }}>
                     <Link to={`/rooms/${p.id}`}>
-                      <button className="primary">열기</button>
+                      <button className="primary">
+                        {p.status === 'ready' ? '3D 방 보기' : '사진 올리기'}
+                      </button>
                     </Link>
                     <button className="danger" onClick={() => void handleDelete(p.id)}>
                       삭제

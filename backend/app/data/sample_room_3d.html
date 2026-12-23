@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bwabang 샘플 3D 방</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { overflow: hidden; background: #e8ecf1; font-family: -apple-system, BlinkMacSystemFont, "Pretendard", sans-serif; }
+    #info {
+      position: fixed; top: 14px; left: 14px; max-width: 290px;
+      background: rgba(255, 255, 255, 0.92); color: #1e293b;
+      padding: 12px 14px; border-radius: 12px; font-size: 12px; line-height: 1.5;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.12); z-index: 10;
+    }
+    #info h2 { font-size: 14px; margin-bottom: 4px; }
+    #bar {
+      position: fixed; bottom: 14px; left: 14px; display: flex; gap: 6px; flex-wrap: wrap;
+      background: rgba(15, 23, 42, 0.85); padding: 8px; border-radius: 12px; z-index: 10;
+    }
+    button {
+      border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08);
+      color: #f8fafc; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    button.active { background: #3b82f6; border-color: #60a5fa; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="info">
+    <h2>__TITLE__ (전용 __AREA__㎡)</h2>
+    <div>큰방 추정 약 3.6 × 3.9m · 천장 약 2.35m</div>
+    <div style="color:#64748b; margin-top:4px;">
+      드래그로 회전, 휠로 확대합니다. Mock 샘플 3D 방이며, 실제 GPU 워커(VGGT) 연결 시 생성된 <code>room_3d.html</code>로 교체됩니다.
+    </div>
+  </div>
+  <div id="bar">
+    <button id="b-orbit" class="active">돌려 보기</button>
+    <button id="b-top">위에서 보기</button>
+    <button id="b-walk">걸어 다니기 (눈높이)</button>
+    <button id="b-fov">실제 눈 시야 55°</button>
+    <button id="b-grid" class="active">1m 격자</button>
+  </div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xe5e9f0);
+    const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.05, 60);
+    camera.position.set(2.8, 2.5, 4.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 1.3));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.9);
+    dl.position.set(4, 7, 3);
+    scene.add(dl);
+
+    const W = 3.6, D = 3.9, H = 2.35;
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, D),
+      new THREE.MeshStandardMaterial({ color: 0xd8cab8, roughness: 0.9 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, side: THREE.FrontSide });
+    const walls = [
+      { w: W, h: H, pos: [0, H/2, -D/2], rotY: 0 },
+      { w: D, h: H, pos: [-W/2, H/2, 0], rotY: Math.PI/2 },
+      { w: D, h: H, pos: [W/2, H/2, 0], rotY: -Math.PI/2 },
+      { w: W, h: H, pos: [0, H/2, D/2], rotY: Math.PI },
+    ];
+    walls.forEach((cfg) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(cfg.w, cfg.h), wallMat);
+      m.position.set(...cfg.pos);
+      m.rotation.y = cfg.rotY;
+      scene.add(m);
+    });
+
+    // Door & window cues + 170cm person silhouette for scale feel
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.05, 0.04), new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }));
+    door.position.set(-0.85, 1.025, -D/2 + 0.03);
+    scene.add(door);
+
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.1, 1.2), new THREE.MeshStandardMaterial({ color: 0x93c5fd }));
+    win.position.set(W/2 - 0.03, 1.35, -0.2);
+    scene.add(win);
+
+    // 100x200cm bed placeholder
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 2.0), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+    bed.position.set(W/2 - 0.65, 0.225, -0.35);
+    scene.add(bed);
+
+    const grid = new THREE.GridHelper(6, 6, 0x3b82f6, 0x94a3b8);
+    grid.position.y = 0.005;
+    scene.add(grid);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0.9, 0);
+
+    function setActive(id) {
+      ['b-orbit', 'b-top', 'b-walk'].forEach((k) => document.getElementById(k).classList.toggle('active', k === id));
+    }
+    document.getElementById('b-orbit').onclick = () => { setActive('b-orbit'); camera.position.set(2.8, 2.5, 4.2); controls.target.set(0, 0.9, 0); };
+    document.getElementById('b-top').onclick = () => { setActive('b-top'); camera.position.set(0, 5.5, 0.01); controls.target.set(0, 0, 0); };
+    document.getElementById('b-walk').onclick = () => { setActive('b-walk'); camera.position.set(0, 1.65, 1.2); controls.target.set(0, 1.35, -1.5); };
+
+    let wide = false;
+    document.getElementById('b-fov').onclick = (e) => {
+      wide = !wide;
+      camera.fov = wide ? 105 : 55;
+      camera.updateProjectionMatrix();
+      e.target.textContent = wide ? '광각 비교 105°' : '실제 눈 시야 55°';
+    };
+    document.getElementById('b-grid').onclick = (e) => {
+      grid.visible = !grid.visible;
+      e.target.classList.toggle('active', grid.visible);
+    };
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+    (function loop() {
+      requestAnimationFrame(loop);
+      controls.update();
+      renderer.render(scene, camera);
+    })();
+  </script>
+</body>
+</html>

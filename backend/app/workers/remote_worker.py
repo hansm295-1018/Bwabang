@@ -5,24 +5,17 @@ import httpx
 
 from app.config import settings
 from app.db import get_storage_dir
-from app.workers.base import ALLOWED_3D_EXTENSIONS, ReconstructionWorker, WorkerResult, infer_result_type
+from app.workers.base import ALLOWED_RESULT_EXTENSIONS, ReconstructionWorker, WorkerResult, infer_result_type
 
 
 class RemoteHttpWorker(ReconstructionWorker):
-    """Bridge to an external GPU 3D/AI inference server running on another machine.
-
-    Supports three response conventions from the remote computer:
-      1) HTTP 202 JSON {remote_job_id} -> stays 'processing' until remote pushes /api/jobs/{job_id}/callback
-      2) HTTP 200 JSON {scene_json?, asset_url?, asset_format?, result_type?}
-      3) HTTP 200 binary 3D file stream (.glb/.gltf/.ply/.splat/.obj)
-    """
+    """Direct HTTP bridge when the GPU server has a reachable URL."""
 
     async def run(
         self,
         job_id: str,
         project: dict[str, Any],
         files: list[dict[str, Any]],
-        preferred_result_type: str | None = None,
     ) -> WorkerResult:
         if not settings.ai_worker_url:
             return WorkerResult(
@@ -33,26 +26,14 @@ class RemoteHttpWorker(ReconstructionWorker):
 
         endpoint = f"{settings.ai_worker_url.rstrip('/')}/reconstruct"
         callback_url = f"{settings.public_base_url.rstrip('/')}/api/jobs/{job_id}/callback"
-
         meta = {
             "job_id": job_id,
             "project_id": project["id"],
             "title": project["title"],
+            "room_type": project.get("room_type", "오픈형 원룸"),
             "input_mode": project["input_mode"],
             "area_m2": project.get("area_m2"),
-            "preferred_result_type": preferred_result_type,
             "callback_url": callback_url,
-            "files": [
-                {
-                    "id": f["id"],
-                    "file_kind": f["file_kind"],
-                    "room_id": f.get("room_id"),
-                    "room_label": f.get("room_label"),
-                    "filename": f["original_filename"],
-                    "public_url": f"{settings.public_base_url.rstrip('/')}{f['public_url']}",
-                }
-                for f in files
-            ],
         }
 
         headers: dict[str, str] = {}
@@ -60,16 +41,14 @@ class RemoteHttpWorker(ReconstructionWorker):
             headers["Authorization"] = f"Bearer {settings.ai_worker_api_key}"
 
         multipart_files = []
-        opened_handles = []
+        opened = []
         try:
             for f in files:
                 p = Path(f["stored_path"])
                 if p.exists():
                     fh = p.open("rb")
-                    opened_handles.append(fh)
-                    multipart_files.append(
-                        ("files", (f["original_filename"], fh, f["content_type"]))
-                    )
+                    opened.append(fh)
+                    multipart_files.append(("files", (f["original_filename"], fh, f["content_type"])))
 
             async with httpx.AsyncClient(timeout=settings.ai_worker_timeout_sec) as client:
                 res = await client.post(
@@ -85,58 +64,52 @@ class RemoteHttpWorker(ReconstructionWorker):
                 error_message=f"외부 AI 서버({endpoint}) 요청 실패: {exc}",
             )
         finally:
-            for fh in opened_handles:
+            for fh in opened:
                 fh.close()
 
         if res.status_code >= 400:
             return WorkerResult(
                 status="failed",
-                stage_message="외부 AI 워커 오류 응답",
+                stage_message="외부 AI 워커 오류",
                 error_message=f"HTTP {res.status_code}: {res.text[:400]}",
             )
 
-        content_type = res.headers.get("content-type", "").lower()
-
-        # Case 1 & 2: JSON response
-        if "application/json" in content_type:
+        ctype = res.headers.get("content-type", "").lower()
+        if "application/json" in ctype:
             body = res.json()
             if res.status_code == 202 or body.get("status") in ("queued", "processing", "accepted"):
                 return WorkerResult(
                     status="processing",
                     remote_job_id=body.get("remote_job_id") or body.get("job_id"),
-                    stage_message=body.get("message") or "외부 GPU 서버에서 3D 복원 처리 중...",
+                    stage_message=body.get("message") or "외부 GPU 서버에서 VGGT 3D 복원 중...",
                 )
-            scene_json = body.get("scene_json")
             asset_url = body.get("asset_url")
-            asset_format = body.get("asset_format")
-            result_type = body.get("result_type") or infer_result_type(asset_format, scene_json is not None)
+            asset_fmt = body.get("asset_format") or "html"
             return WorkerResult(
                 status="done",
-                result_type=result_type,
+                result_type=body.get("result_type") or infer_result_type(asset_fmt),
                 asset_url=asset_url,
-                asset_format=asset_format,
-                scene_json=scene_json,
-                remote_job_id=body.get("remote_job_id"),
+                asset_format=asset_fmt,
+                dimensions_summary=body.get("dimensions_summary"),
                 stage_message="외부 AI 워커 3D 생성 완료",
             )
 
-        # Case 3: Direct binary 3D asset response
-        ext = ".glb"
-        disp = res.headers.get("content-disposition", "")
-        for candidate_ext in ALLOWED_3D_EXTENSIONS:
-            if candidate_ext in disp.lower():
-                ext = candidate_ext
+        ext = ".html" if "text/html" in ctype else ".glb"
+        disp = res.headers.get("content-disposition", "").lower()
+        for candidate in ALLOWED_RESULT_EXTENSIONS:
+            if candidate in disp:
+                ext = candidate
                 break
+
+        filename = "room_3d.html" if ext in (".html", ".htm") else f"model{ext}"
         dst_dir = get_storage_dir() / "results" / project["id"]
         dst_dir.mkdir(parents=True, exist_ok=True)
-        dst_file = dst_dir / f"model{ext}"
-        dst_file.write_bytes(res.content)
-
-        asset_fmt = ext.lstrip(".")
+        (dst_dir / filename).write_bytes(res.content)
+        asset_fmt = "html" if ext in (".html", ".htm") else ext.lstrip(".")
         return WorkerResult(
             status="done",
-            result_type=infer_result_type(asset_fmt, has_scene_json=False),
-            asset_url=f"/storage/results/{project['id']}/model{ext}",
+            result_type=infer_result_type(asset_fmt),
+            asset_url=f"/storage/results/{project['id']}/{filename}",
             asset_format=asset_fmt,
-            stage_message="외부 AI 워커 3D 파일 수신 완료",
+            stage_message="외부 AI 워커 3D 결과 수신 완료",
         )

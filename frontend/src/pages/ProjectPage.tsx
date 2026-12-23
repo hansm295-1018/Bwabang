@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
-import FloorplanEditor2D from '../components/FloorplanEditor2D';
-import RoomViewerSlot from '../components/RoomViewerSlot';
+import EmbeddedViewer from '../components/EmbeddedViewer';
 import UploadPanel from '../components/UploadPanel';
 import type { JobOut, ProjectDetailOut } from '../types/api';
 
-type StepTab = 'upload' | 'editor' | 'viewer';
+type ViewTab = 'viewer' | 'upload';
 
 export default function ProjectPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [project, setProject] = useState<ProjectDetailOut | null>(null);
   const [activeJob, setActiveJob] = useState<JobOut | null>(null);
-  const [tab, setTab] = useState<StepTab>('upload');
+  const [tab, setTab] = useState<ViewTab>('upload');
+  const initializedTab = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -23,19 +23,24 @@ export default function ProjectPage() {
       const data = await api.getProject(projectId);
       setProject(data);
       setActiveJob(data.latest_job);
+      if (!initializedTab.current) {
+        initializedTab.current = true;
+        setTab(data.status === 'ready' && data.asset_url ? 'viewer' : 'upload');
+      }
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '프로젝트를 불러오지 못했습니다.');
+      setError(err instanceof Error ? err.message : '방 정보를 불러오지 못했습니다.');
     } finally {
       setLoading(false);
     }
   }, [projectId]);
 
   useEffect(() => {
+    initializedTab.current = false;
     void fetchProject();
   }, [fetchProject]);
 
-  // Poll job while queued / processing
+  // Poll job while GPU PC is running VGGT
   useEffect(() => {
     if (!activeJob || (activeJob.status !== 'queued' && activeJob.status !== 'processing')) {
       return;
@@ -44,7 +49,10 @@ export default function ProjectPage() {
       try {
         const updated = await api.getJob(activeJob.id);
         setActiveJob(updated);
-        if (updated.status === 'done' || updated.status === 'failed') {
+        if (updated.status === 'done') {
+          await fetchProject();
+          setTab('viewer');
+        } else if (updated.status === 'failed') {
           await fetchProject();
         }
       } catch {
@@ -60,7 +68,7 @@ export default function ProjectPage() {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // clipboard blocked fallback
+      // clipboard fallback
     }
   }
 
@@ -74,6 +82,7 @@ export default function ProjectPage() {
           {project && (
             <>
               <span style={{ fontWeight: 700, fontSize: 15 }}>{project.title}</span>
+              <span className="badge">{project.room_type}</span>
               {project.area_m2 && <span className="badge">전용 {project.area_m2}㎡</span>}
               <span className={`badge ${project.status}`}>{project.status}</span>
             </>
@@ -88,49 +97,36 @@ export default function ProjectPage() {
         {loading ? (
           <div className="card muted">불러오는 중...</div>
         ) : error || !project ? (
-          <div className="error-bar">{error ?? '프로젝트를 찾을 수 없습니다.'}</div>
+          <div className="error-bar">{error ?? '방을 찾을 수 없습니다.'}</div>
         ) : (
           <>
             <nav className="tabs">
               <button
+                className={`tab-btn ${tab === 'viewer' ? 'active' : ''}`}
+                onClick={() => setTab('viewer')}
+                disabled={!project.asset_url}
+              >
+                🏠 임베디드 3D 뷰어
+              </button>
+              <button
                 className={`tab-btn ${tab === 'upload' ? 'active' : ''}`}
                 onClick={() => setTab('upload')}
               >
-                1. 업로드 · 3D 생성 ({project.files.length})
-              </button>
-              <button
-                className={`tab-btn ${tab === 'editor' ? 'active' : ''}`}
-                onClick={() => setTab('editor')}
-              >
-                2. 2D 보정 · 크기 맞추기
-              </button>
-              <button
-                className={`tab-btn ${tab === 'viewer' ? 'active' : ''}`}
-                onClick={() => setTab('viewer')}
-              >
-                3. 3D 뷰어 슬롯 · 가구 배치 ({project.furniture.length})
+                📷 사진 업로드 · 3D 생성 ({project.files.length})
               </button>
             </nav>
 
-            {tab === 'upload' && (
+            {tab === 'viewer' ? (
+              <EmbeddedViewer project={project} onGoUpload={() => setTab('upload')} />
+            ) : (
               <UploadPanel
                 project={project}
                 activeJob={activeJob}
                 onRefresh={fetchProject}
                 onJobStarted={(job) => setActiveJob(job)}
-                onGoStep={(next) => setTab(next)}
+                onOpenViewer={() => setTab('viewer')}
               />
             )}
-
-            {tab === 'editor' && (
-              <FloorplanEditor2D
-                project={project}
-                onRefresh={fetchProject}
-                onGoViewer={() => setTab('viewer')}
-              />
-            )}
-
-            {tab === 'viewer' && <RoomViewerSlot project={project} onRefresh={fetchProject} />}
           </>
         )}
       </main>
