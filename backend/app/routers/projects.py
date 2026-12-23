@@ -102,7 +102,10 @@ def list_projects() -> list[ProjectSummaryOut]:
                 "SELECT public_url, file_kind FROM project_files WHERE project_id = ? ORDER BY id ASC",
                 (row["id"],),
             ).fetchall()
-            thumb = next((f["public_url"] for f in files if f["file_kind"] == "room_photo"), None)
+            photos = [f["public_url"] for f in files if f["file_kind"] == "room_photo"]
+            # 샘플은 방 전체가 보이는 다섯 번째 사진이 표지다.
+            cover = 4 if row["id"] == SAMPLE_PROJECT_ID and len(photos) > 4 else 0
+            thumb = photos[cover] if photos else None
             if thumb is None and files:
                 thumb = files[0]["public_url"]
             summaries.append(

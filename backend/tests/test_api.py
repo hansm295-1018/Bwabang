@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.db import get_conn, init_db, set_test_overrides
 from app.main import app, mount_frontend
+from app.workers.mock_worker import sample_photos
 
 
 @pytest.fixture()
@@ -136,6 +137,10 @@ def test_direct_html_upload_and_demo_seed(client: TestClient):
     demo = next(p for p in client.get("/api/projects").json() if p["id"] == seed.json()["project_id"])
     assert demo["file_count"] == 7
     assert client.get(demo["thumbnail_url"]).content.startswith(b"\xff\xd8")
+    # 사진 순서는 뷰어의 '사진 위치' 1~7과 같고, 표지는 다섯 번째다
+    photos = client.get(f"/api/projects/{demo['id']}").json()["files"]
+    assert [client.get(f["public_url"]).content for f in photos] == sample_photos()
+    assert demo["thumbnail_url"] == photos[4]["public_url"]
 
     # 샘플 3D는 버튼·HTML 업로드·예전 작업의 결과 전송 어느 쪽으로도 덮이지 않는다
     before = client.get(demo_detail["asset_url"]).text
