@@ -74,7 +74,7 @@ def health() -> HealthOut:
 def seed_demo_project() -> dict:
     """Create a ready-to-view 20m2 sample room with an embedded interactive room_3d.html."""
     now = datetime.now().isoformat(timespec="seconds")
-    demo_id = "rm_demo20m2"
+    demo_id = projects.SAMPLE_PROJECT_ID
     title = "샘플: 군자동 20㎡ 오픈형 원룸"
     asset_url = write_sample_viewer_html(demo_id)
 

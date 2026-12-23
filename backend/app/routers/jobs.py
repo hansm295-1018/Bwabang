@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Header, HTTPExceptio
 
 from app.config import settings
 from app.db import get_conn, get_storage_dir
-from app.routers.projects import row_to_job_out
+from app.routers.projects import reject_sample, row_to_job_out
 from app.schemas import (
     ClaimJobRequest,
     ClaimJobResponse,
@@ -139,6 +139,7 @@ async def _execute_job(job_id: str, project_id: str) -> None:
 
 @router.post("/api/projects/{project_id}/reconstruct", response_model=JobOut, status_code=202)
 def start_reconstruction(project_id: str, background_tasks: BackgroundTasks) -> JobOut:
+    reject_sample(project_id)
     now = datetime.now().isoformat(timespec="seconds")
     job_id = f"job_{uuid.uuid4().hex[:10]}"
 
@@ -281,6 +282,7 @@ async def worker_push_callback(
         if job_row is None:
             raise HTTPException(status_code=404, detail="작업을 찾을 수 없습니다.")
         project_id = job_row["project_id"]
+    reject_sample(project_id)
 
     now = datetime.now().isoformat(timespec="seconds")
 

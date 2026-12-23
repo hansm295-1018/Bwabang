@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.config import settings
-from app.db import init_db, set_test_overrides
+from app.db import get_conn, init_db, set_test_overrides
 from app.main import app, mount_frontend
 
 
@@ -136,6 +136,21 @@ def test_direct_html_upload_and_demo_seed(client: TestClient):
     demo = next(p for p in client.get("/api/projects").json() if p["id"] == seed.json()["project_id"])
     assert demo["file_count"] == 7
     assert client.get(demo["thumbnail_url"]).content.startswith(b"\xff\xd8")
+
+    # 샘플 3D는 버튼·HTML 업로드·예전 작업의 결과 전송 어느 쪽으로도 덮이지 않는다
+    before = client.get(demo_detail["asset_url"]).text
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO reconstruction_jobs (id, project_id, worker_mode, status, progress, stage_message, created_at, updated_at)"
+            " VALUES ('job_old', ?, 'pull_queue', 'done', 100, '', '', '')",
+            (demo["id"],),
+        )
+    html = ("room_3d.html", b"<html>other room</html>", "text/html")
+    assert client.post(f"/api/projects/{demo['id']}/reconstruct").status_code == 409
+    assert client.post(f"/api/projects/{demo['id']}/result-html", files={"html_file": html}).status_code == 409
+    key = {"Authorization": f"Bearer {settings.ai_worker_api_key}"}
+    assert client.post("/api/jobs/job_old/callback", files={"model_file": html}, headers=key).status_code == 409
+    assert client.get(demo_detail["asset_url"]).text == before
 
 
 def test_frontend_serving(tmp_path: Path):
