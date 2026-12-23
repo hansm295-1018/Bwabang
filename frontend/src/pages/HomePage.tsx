@@ -6,6 +6,8 @@ import type { HealthOut, ProjectSummaryOut } from '../types/api';
 import MakingRooms from '../components/MakingRooms';
 import RoomInfo from '../components/RoomInfo';
 import RoomArchive, { Arrow, RoomImage, ROOM_STATUS } from '../components/RoomArchive';
+import IntroHero from '../components/IntroHero';
+import HomeShowcase from '../components/HomeShowcase';
 import '../archive.css';
 
 const ROOM_TYPES = ['오픈형 원룸', '분리형 원룸', '투룸', '행복주택', '오피스텔'];
@@ -25,6 +27,7 @@ export default function HomePage() {
   const [memo, setMemo] = useState('');
   const [creating, setCreating] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -53,6 +56,13 @@ export default function HomePage() {
   const refreshRooms = useCallback(async () => {
     try { setProjects(await api.listProjects()); } catch { /* 다음 확인 때 다시 받는다 */ }
   }, []);
+  // 3D 생성을 시작하고 돌아온 경우에는 인트로를 건너뛰고 보관함(진행률)부터 보여준다.
+  const returnedRoomId = location.state?.roomId;
+  useEffect(() => {
+    if (loading || !returnedRoomId) return;
+    const header = document.querySelector<HTMLElement>('.archive-header');
+    if (header) window.scrollTo({ top: header.offsetTop, behavior: 'instant' });
+  }, [loading, returnedRoomId]);
   function toggleCompare(id: string) {
     setCompareIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev.slice(-1), id]);
   }
@@ -70,9 +80,9 @@ export default function HomePage() {
     finally { setCreating(false); }
   }
   async function handleSeedDemo() {
-    setError(null); setSeeding(true);
+    setSampleError(null); setSeeding(true);
     try { const result = await api.seedDemo(); navigate(result.share_path); }
-    catch (err) { setError(err instanceof Error ? err.message : '샘플을 열지 못했어요.'); }
+    catch (err) { setSampleError(err instanceof Error ? err.message : '샘플을 열지 못했어요.'); }
     finally { setSeeding(false); }
   }
   async function handleDelete(id: string) {
@@ -86,6 +96,8 @@ export default function HomePage() {
 
   return <div className="archive-page">
     <a className="archive-skip" href="#room-library">보관함으로 바로가기</a>
+    <IntroHero roomCount={projects.length} onCreate={openCreate} />
+    <HomeShowcase onSample={() => void handleSeedDemo()} seeding={seeding} error={sampleError} onCompare={() => navigate('/compare')} />
     <header className="archive-header">
       <BrandLogo />
       <nav aria-label="주 메뉴"><a className="active" href="#room-library">내 방 보관함<span>{String(projects.length).padStart(2, '0')}</span></a><Link to="/compare">방 비교하기<Arrow /></Link></nav>
@@ -93,11 +105,6 @@ export default function HomePage() {
     </header>
     <main>
       <MakingRooms rooms={projects} onChange={refreshRooms} />
-      <section className="archive-intro">
-        <div><p className="micro-label intro-eyebrow"><span />YOUR SPACE, YOUR PACE.</p><h1>눈여겨본 방들,<br /><span>한 걸음 더 가까이.</span></h1></div>
-        <div className="intro-aside"><p>사진으로 발견하고,<br />3D로 느껴보는 나의 다음 공간.</p><button onClick={() => void handleSeedDemo()} disabled={seeding}>{seeding ? '샘플을 여는 중' : '20m² 샘플 공간 체험하기'}<Arrow /></button></div>
-        <span className="intro-edition">THE ROOM ARCHIVE — 001</span>
-      </section>
       <section id="room-library" className="archive-library" aria-label="내 방 보관함">
         <div className="library-toolbar">
           <div className="library-filters" aria-label="보관함 보기">{[['all', '모든 방'], ['ready', '3D 준비 완료'], ['pending', '준비 중']].map(([value, label]) => <button key={value} className={!showInfo && filter === value ? 'active' : ''} onClick={() => { setShowInfo(false); setFilter(value); }} aria-pressed={!showInfo && filter === value}>{label}{value === 'all' && <span>{projects.length}</span>}</button>)}<button className={`library-info ${showInfo ? 'active' : ''}`} onClick={() => setShowInfo(true)} aria-pressed={showInfo}>방 정보</button></div>

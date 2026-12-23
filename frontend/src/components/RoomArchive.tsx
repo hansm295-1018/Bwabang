@@ -41,6 +41,9 @@ export default function RoomArchive({ rooms, activeIndex, onSelect, compareIds, 
       const direction = event.deltaY > 0 ? 1 : -1;
       const next = activeIndex + direction;
       if (next < 0 || next >= rooms.length) return;
+      // 보관함이 화면에 다 올라오기 전에는 페이지 스크롤을 가로채지 않는다.
+      const box = stage.getBoundingClientRect();
+      if (box.top < -1 || box.bottom > window.innerHeight + 1) return;
       event.preventDefault();
       const now = performance.now();
       if (now - lastWheel.current < 620) return;
