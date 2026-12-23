@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import EmbeddedViewer, { SpaceIcon } from '../components/EmbeddedViewer';
 import UploadPanel from '../components/UploadPanel';
 import PhotoOrbit from '../components/PhotoOrbit';
+import RoomInfo from '../components/RoomInfo';
 import type { JobOut, ProjectDetailOut } from '../types/api';
 import '../archive.css';
 import '../project.css';
@@ -89,6 +90,10 @@ export default function ProjectPage() {
             : <section className="space-upload"><div className="space-upload-intro"><span className="micro-label">BUILD YOUR SPACE</span><h2>사진에서 시작되는 나의 공간.</h2><p>여러 각도의 사진을 모아두면 방의 구조를 더 자세히 살펴볼 수 있어요.</p></div><UploadPanel project={project} activeJob={activeJob} onRefresh={fetchProject} onJobStarted={() => { navigate('/', { state: { roomId: project.id } }); window.scrollTo(0, 0); }} onOpenViewer={() => setTab('viewer')} /></section>}
         </>}
     </main>
+    {project && <>
+      <button className="info-open" popoverTarget="room-info" aria-label="방 정보" title="방 정보"><img src="/bwabang-logo.png" alt="" width="34" height="34" /></button>
+      <aside id="room-info" className="info-panel" popover="auto" aria-label="방 정보"><RoomInfo key={project.id} roomId={project.id} /></aside>
+    </>}
     <footer className="archive-footer"><span>SMALL ROOMS. BIG POSSIBILITIES.</span><Link to="/">다른 공간도 둘러볼까요? ↗</Link><span>봐방 © {new Date().getFullYear()}</span></footer>
     <span className="sr-only" role="status" aria-live="polite">{copied ? '공간 링크를 복사했습니다.' : ''}</span>
   </div>;

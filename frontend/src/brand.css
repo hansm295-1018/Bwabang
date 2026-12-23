@@ -3,7 +3,7 @@
 .archive-page.archive-page .archive-primary { background: #615bce; border-color: #615bce; }
 .archive-page.archive-page .archive-primary:hover:not(:disabled) { background: #514ab7; border-color: #514ab7; }
 .archive-page.archive-page .view-switch button.active, .archive-page.archive-page .scene-mode-switch > button.active, .archive-page.archive-page .compare-common-modes button.active { background: #eceafb; color: #5a54bc; }
-.archive-page.archive-page .library-filters button.active::after, .archive-page.archive-page .project-tabbar button.active::after { background: var(--accent); }
+.archive-page.archive-page .project-tabbar button.active::after { background: var(--accent); }
 .archive-page.archive-page .compare-difference { background: #f0eef9; }
 .archive-page.archive-page .compare-difference strong { color: #655dc1; }
 .archive-page.archive-page .compare-difference > div > span { color: #9a94b6; }

@@ -5,11 +5,11 @@ export function useWalkKeys() {
   useEffect(() => {
     let last: HTMLIFrameElement | null = null;
     const remember = () => {
-      if (document.activeElement instanceof HTMLIFrameElement) last = document.activeElement;
+      if (document.activeElement instanceof HTMLIFrameElement && !document.activeElement.closest('[popover]')) last = document.activeElement;
     };
     const forward = (e: KeyboardEvent) => {
       if (!/^Key[WASD]$/.test(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if ((e.target as Element).closest?.('select, dialog')) return;
+      if ((e.target as Element).closest?.('select, dialog, [popover]')) return;
       const frame = last?.isConnected ? last : document.querySelector('iframe');
       if (!frame) return;
       frame.focus({ preventScroll: true });

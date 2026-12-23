@@ -53,10 +53,9 @@ function RentTable({ rents, rent }: Pick<RoomInfoOut, 'rents' | 'rent'>) {
   </InfoTable>;
 }
 
-/** 방마다 한줄평과 월세·편의시설·치안·일조량 표를 한눈에 보여 준다. */
-export default function RoomInfo() {
-  const [rooms, setRooms] = useState<RoomInfoOut[] | null>(null);
-  const [roomId, setRoomId] = useState('');
+/** 이 방의 종합 글과 월세·편의시설·치안·일조량·전망 표를 보여 준다. */
+export default function RoomInfo({ roomId }: { roomId: string }) {
+  const [room, setRoom] = useState<RoomInfoOut | null>(null);
   const [address, setAddress] = useState('');
   const [facing, setFacing] = useState('');
   const [floor, setFloor] = useState('');
@@ -68,13 +67,13 @@ export default function RoomInfo() {
   const [error, setError] = useState<string | null>(null);
   const finderRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLElement>(null);
-  const room = rooms?.find((item) => item.id === roomId);
 
-  function pick(item: RoomInfoOut) { setRoomId(item.id); setFacing(item.facing ?? ''); setFloor(String(item.floor ?? '')); setDeposit(String(item.deposit ?? '')); setRent(String(item.rent ?? '')); setAddress(''); setError(null); setFinding(false); setEditing(!item.area && !item.facing); }
+  function show(item: RoomInfoOut) { setRoom(item); setFacing(item.facing ?? ''); setFloor(String(item.floor ?? '')); setDeposit(String(item.deposit ?? '')); setRent(String(item.rent ?? '')); setAddress(''); setError(null); setFinding(false); setEditing(!item.area && !item.facing); }
 
   useEffect(() => {
-    api.listRoomInfo().then((list) => { setRooms(list); if (list[0]) pick(list[0]); }, () => setError('방 정보를 불러오지 못했어요. 새로고침해 주세요.'));
-  }, []);
+    const fail = () => setError('방 정보를 불러오지 못했어요. 새로고침해 주세요.');
+    api.listRoomInfo().then((list) => { const item = list.find(({ id }) => id === roomId); if (item) show(item); else fail(); }, fail);
+  }, [roomId]);
 
   async function find() {
     if (finding) { setFinding(false); return; }
@@ -92,18 +91,15 @@ export default function RoomInfo() {
     setError(null); setFinding(false); setBusy(true);
     try {
       const saved = await api.saveRoomInfo(roomId, { address: address.trim(), facing: facing || null, floor: Number(floor) || null, deposit: deposit ? Number(deposit) : null, rent: Number(rent) || null });
-      setRooms((prev) => prev && prev.map((item) => item.id === saved.id ? saved : item)); pick(saved); headRef.current?.focus();
+      show(saved); headRef.current?.focus();
     } catch (err) { setError(err instanceof Error ? err.message : '연결하지 못했어요. 다시 해 주세요.'); } finally { setBusy(false); }
   }
 
   const alert = error && <p className="archive-form-error" role="alert">{error}</p>;
-  if (!room) return <div className="room-info">{alert || <p className="info-note" role="status">{rooms ? '방을 담으면 여기에서 방마다 정보를 볼 수 있어요.' : '방 정보를 불러오고 있어요.'}</p>}</div>;
+  if (!room) return <div className="room-info">{alert || <p className="info-note" role="status">방 정보를 불러오고 있어요.</p>}</div>;
 
   const changed = address.trim() || facing !== (room.facing ?? '') || floor !== String(room.floor ?? '') || deposit !== String(room.deposit ?? '') || rent !== String(room.rent ?? '');
   return <div className="room-info">
-    <div className="info-rooms" role="group" aria-label="정보를 볼 방">
-      {rooms?.map((item) => <button key={item.id} className={item.id === roomId ? 'active' : ''} aria-pressed={item.id === roomId} disabled={busy} onClick={() => pick(item)}>{item.title}</button>)}
-    </div>
     <header className="info-head" ref={headRef} tabIndex={-1}>
       <h2>{room.title} <small>{[room.area, room.floor && `${room.floor}층`, room.facing && `큰 창 ${room.facing}향`, room.rent && `월세\u00a0${room.deposit ?? '?'}/${room.rent}`].filter(Boolean).join(' · ')}</small></h2>
       <p>{room.summary}</p>
@@ -136,13 +132,13 @@ export default function RoomInfo() {
       <form className="info-form" onSubmit={(event) => void save(event)}>
         <label>주소<input value={address} onChange={(event) => setAddress(event.target.value)} maxLength={100} autoComplete="off" placeholder={room.area ? '바꿀 때만 넣어 주세요' : '예: 강남구 봉은사로48길 44'} /></label>
         <button type="button" className="info-find" aria-expanded={finding} disabled={busy} onClick={() => void find()}>{finding ? '닫기' : '주소 찾기'}</button>
-        <label className="info-floor">층수<input value={floor} onChange={(event) => setFloor(event.target.value)} inputMode="numeric" pattern="[1-9][0-9]?" title="숫자만 (3층은 3)" autoComplete="off" placeholder="3" /></label>
+        {finding && <div className="info-finder" ref={finderRef} />}
+        <label>층수<input value={floor} onChange={(event) => setFloor(event.target.value)} inputMode="numeric" pattern="[1-9][0-9]?" title="숫자만 (3층은 3)" autoComplete="off" placeholder="3" /></label>
         <label>큰 창 방향<select value={facing} onChange={(event) => setFacing(event.target.value)}><option value="">모름</option>{FACINGS.map((item) => <option key={item} value={item}>{item}향</option>)}</select></label>
-        <label className="info-money">보증금(만 원)<input value={deposit} onChange={(event) => setDeposit(event.target.value)} inputMode="numeric" pattern="[0-9]{1,5}" title="만 원 단위 숫자만 (1천만 원은 1000)" autoComplete="off" placeholder="1000" /></label>
-        <label className="info-money">월세(만 원)<input value={rent} onChange={(event) => setRent(event.target.value)} inputMode="numeric" pattern="[0-9]{1,4}" title="만 원 단위 숫자만 (70만 원은 70)" autoComplete="off" placeholder="70" /></label>
+        <label>보증금(만 원)<input value={deposit} onChange={(event) => setDeposit(event.target.value)} inputMode="numeric" pattern="[0-9]{1,5}" title="만 원 단위 숫자만 (1천만 원은 1000)" autoComplete="off" placeholder="1000" /></label>
+        <label>월세(만 원)<input value={rent} onChange={(event) => setRent(event.target.value)} inputMode="numeric" pattern="[0-9]{1,4}" title="만 원 단위 숫자만 (70만 원은 70)" autoComplete="off" placeholder="70" /></label>
         <button type="submit" className="archive-primary" disabled={busy || !changed}>{busy ? '정리하는 중' : '정보 보기'}</button>
       </form>
-      {finding && <div className="info-finder" ref={finderRef} />}
       {alert}
       <p className="info-note">서울 주소만 돼요. 주소는 저장하지 않고 동네 이름, 적은 층수와 월세, 계산한 값만 남겨요.</p>
     </> : <p className="info-note">공공데이터로 계산한 값이라 실제와 다를 수 있어요. <button onClick={() => setEditing(true)}>주소·층수·월세 바꾸기</button></p>}
