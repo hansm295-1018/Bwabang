@@ -166,8 +166,8 @@ def view(conn: psycopg.Connection, area: str, floor: int | None) -> int | None:
 
 def view_in_words(lower: int) -> str:
     if lower >= 70:
-        return "동네 건물 대부분보다 높은 층"
-    return "동네 건물 대부분보다 낮은 층" if lower <= 30 else "동네 건물과 비슷한 높이"
+        return "동네 건물 대부분보다 높아서 앞이 트여 있을 수 있음"
+    return "동네 건물 대부분보다 낮아서 앞 건물에 가려 해가 잘 안 들 수 있음" if lower <= 30 else "동네 건물과 비슷한 높이"
 
 
 def sunlight(window_top: float | None, facing: Facing) -> list[Sun]:
