@@ -1,5 +1,6 @@
 from datetime import datetime
 from pathlib import Path
+import re
 import shutil
 import uuid
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
@@ -48,7 +49,7 @@ def row_to_job_out(row) -> JobOut:
         status=row["status"],
         progress=row["progress"],
         # GPU PC의 이전 클라이언트가 보내는 모델 이름은 화면에 내보내지 않는다
-        stage_message=row["stage_message"].replace("VGGT ", ""),
+        stage_message=re.sub(r"VGGT(로|으로)?\s*", "", row["stage_message"]),
         remote_job_id=row["remote_job_id"],
         result_type=row["result_type"],
         asset_url=row["asset_url"],

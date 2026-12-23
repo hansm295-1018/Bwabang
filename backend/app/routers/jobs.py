@@ -218,7 +218,7 @@ def claim_next_job(
             SET status = 'processing', progress = 15, stage_message = ?, remote_job_id = ?, updated_at = ?
             WHERE id = ? AND status = 'queued'
             """,
-            (f"GPU 워커({req.worker_id})가 작업을 수령했습니다.", req.worker_id, now, job_id),
+            ("사진을 살펴보는 중", req.worker_id, now, job_id),
         )
         if cur.rowcount == 0:
             return ClaimJobResponse(job=None)

@@ -102,6 +102,11 @@ def test_reverse_polling_vggt_html_flow(client: TestClient, monkeypatch):
     # Second claim gets null
     assert client.post("/api/jobs/claim", json={"worker_id": "vggt-2"}, headers=headers).json()["job"] is None
 
+    # 진행 글에는 기술 이름이나 GPU PC 이름이 보이지 않는다
+    assert client.get(f"/api/jobs/{job_id}").json()["stage_message"] == "사진을 살펴보는 중"
+    client.post(claimed["callback_url"], headers=headers, data={"status": "processing", "progress": "45", "stage_message": "VGGT로 방 구조를 복원하는 중입니다"})
+    assert client.get(f"/api/jobs/{job_id}").json()["stage_message"] == "방 구조를 복원하는 중입니다"
+
     # Download photo & push generated room_3d.html
     assert client.get(claimed["files"][0]["download_url"]).content == b"JPEG_BYTES"
 
