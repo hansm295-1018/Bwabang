@@ -113,12 +113,13 @@ def mount_frontend(target: FastAPI, dist: Path) -> None:
     # Windows 레지스트리가 .js를 text/plain으로 알려 주면 브라우저가 모듈 실행을 막는다
     mimetypes.add_type("text/javascript", ".js")
     target.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+    root_files = {f.name for f in dist.iterdir() if f.is_file()}
 
     @target.get("/{path:path}", include_in_schema=False)
     def serve_spa(path: str) -> FileResponse:
         if path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not Found")
-        return FileResponse(dist / "index.html")
+        return FileResponse(dist / (path if path in root_files else "index.html"))
 
 
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"

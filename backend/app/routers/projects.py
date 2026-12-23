@@ -38,7 +38,8 @@ def row_to_job_out(row) -> JobOut:
         worker_mode=row["worker_mode"],
         status=row["status"],
         progress=row["progress"],
-        stage_message=row["stage_message"],
+        # GPU PC의 이전 클라이언트가 보내는 모델 이름은 화면에 내보내지 않는다
+        stage_message=row["stage_message"].replace("VGGT ", ""),
         remote_job_id=row["remote_job_id"],
         result_type=row["result_type"],
         asset_url=row["asset_url"],

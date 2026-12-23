@@ -138,11 +138,13 @@ def test_frontend_serving(tmp_path: Path):
     (tmp_path / "assets").mkdir()
     (tmp_path / "assets" / "app.js").write_text("js")
     (tmp_path / "index.html").write_text("spa")
+    (tmp_path / "logo.png").write_text("logo")
     spa = FastAPI()
     mount_frontend(spa, tmp_path)
     c = TestClient(spa)
     assert c.get("/").text == "spa"
     assert c.get("/rooms/rm_x").text == "spa"
+    assert c.get("/logo.png").text == "logo"
     assert c.get("/assets/app.js").text == "js"
     assert "javascript" in c.get("/assets/app.js").headers["content-type"]
     assert c.get("/api/nope").status_code == 404

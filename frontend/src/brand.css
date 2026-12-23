@@ -1,0 +1,19 @@
+.archive-page.archive-page .brand-logo { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; color: #202027; line-height: 1; letter-spacing: -1.7px; font-size: 29px; font-weight: 750; }
+.archive-page.archive-page .brand-logo > img { display: block; width: 43px; height: 43px; object-fit: contain; flex-shrink: 0; }
+.archive-page.archive-page .archive-primary { background: #615bce; border-color: #615bce; }
+.archive-page.archive-page .archive-primary:hover:not(:disabled) { background: #514ab7; border-color: #514ab7; }
+.archive-page.archive-page .view-switch button.active, .archive-page.archive-page .scene-mode-switch > button.active, .archive-page.archive-page .compare-common-modes button.active { background: #eceafb; color: #5a54bc; }
+.archive-page.archive-page .library-filters button.active::after, .archive-page.archive-page .project-tabbar button.active::after { background: var(--accent); }
+.archive-page.archive-page .compare-difference { background: #f0eef9; }
+.archive-page.archive-page .compare-difference strong { color: #655dc1; }
+.archive-page.archive-page .compare-difference > div > span { color: #9a94b6; }
+.archive-page.archive-page .area-ratio-lines > span:last-child { background: #a49bf2; }
+@media (max-width:600px) {
+  .archive-page.archive-page .brand-logo { gap: 6px; font-size: 23px; letter-spacing: -1.3px; }
+  .archive-page.archive-page .brand-logo > img { width: 32px; height: 32px; }
+  .archive-page.archive-page .archive-header { gap: 8px; }
+}
+@media (max-width:360px) {
+  .archive-page.archive-page .brand-logo { font-size: 21px; gap: 4px; }
+  .archive-page.archive-page .brand-logo > img { width: 28px; height: 28px; }
+}
