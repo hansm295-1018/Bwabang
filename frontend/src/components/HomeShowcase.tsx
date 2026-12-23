@@ -25,7 +25,7 @@ export default function HomeShowcase({ onSample, seeding, error, onCompare }: Pr
         <p>올린 사진으로 구조와 가구, 크기까지 3D로 만들어요.</p>
       </div>
       <div className="show-flow">
-        <div className="show-photos">{[photo1, photo2, photo3, photo4].map((src, index) => <img key={src} src={src} alt={`예시 방 사진 ${index + 1}`} />)}</div>
+        <div className="show-photos">{[photo1, photo2, photo3, photo4].map((src, index) => <div className="show-photo" key={src}><img src={src} alt={`예시 방 사진 ${index + 1}`} /></div>)}</div>
         <span className="show-arrow" aria-hidden="true"><Arrow /></span>
         <div className="show-3d">
           <span className="show-tag">3D · 돌려 보기</span>
