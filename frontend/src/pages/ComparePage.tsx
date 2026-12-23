@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { ProjectDetailOut, ProjectSummaryOut } from '../types/api';
+import { useWalkKeys } from '../useWalkKeys';
 
 export default function ComparePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -17,6 +18,8 @@ export default function ComparePage() {
 
   const frameARef = useRef<HTMLIFrameElement | null>(null);
   const frameBRef = useRef<HTMLIFrameElement | null>(null);
+
+  useWalkKeys();
 
   // Load project list and pre-select two rooms if URL params are empty
   useEffect(() => {

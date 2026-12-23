@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ProjectDetailOut } from '../types/api';
+import { useWalkKeys } from '../useWalkKeys';
 
 interface EmbeddedViewerProps {
   project: ProjectDetailOut;
@@ -14,6 +15,8 @@ export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerPr
 
   const eyeHeightM = Number(((heightCm - 11) / 100).toFixed(2));
   const hasInteracted = useRef(false);
+
+  useWalkKeys();
 
   function pushHeightToIframe(applyDirectInput: boolean) {
     const frame = frameRef.current;

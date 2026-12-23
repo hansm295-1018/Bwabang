@@ -91,7 +91,7 @@ export default function UploadPanel({
           <div className="between">
             <div>
               <div className="card-title">1. 방 실내 사진 업로드 (필수 · 3~8장 권장)</div>
-              <p className="muted">방 안이 겹치게 찍힌 사진 여러 장을 올리면 VGGT 정합이 잘 됩니다.</p>
+              <p className="muted">방 안이 겹치게 찍힌 사진 여러 장을 올리면 3D가 더 정확해집니다.</p>
             </div>
             <label className="btn-label" htmlFor="photo-upload">
               + 방 사진 추가
@@ -108,7 +108,7 @@ export default function UploadPanel({
 
           {photos.length === 0 ? (
             <div className="dropzone muted">
-              직방·LH·SH 공고 방 사진을 여러 장 선택해 올려주세요. (싱크대 탑뷰 같은 단독 컷은 빼면 더 깔끔합니다)
+              직방 공고 방 사진을 여러 장 선택해 올려주세요. (싱크대 탑뷰 같은 단독 컷은 빼면 더 깔끔합니다)
             </div>
           ) : (
             <div className="thumb-grid">
@@ -174,7 +174,7 @@ export default function UploadPanel({
       <div className="card">
         <div className="between">
           <div>
-            <div className="card-title">3. VGGT 3D 방 만들기</div>
+            <div className="card-title">3. 3D 방 만들기</div>
             <p className="muted">
               업로드 사진 {photos.length}장 · 평면도 {floorplans.length}장 · 전용{' '}
               <strong>{project.area_m2 ? `${project.area_m2}㎡` : '미입력'}</strong>
@@ -196,7 +196,7 @@ export default function UploadPanel({
               disabled={busy || isRunning || project.files.length === 0}
               onClick={() => void handleStartReconstruct()}
             >
-              {isRunning ? 'VGGT 3D 생성 중...' : '🚀 3D 방 만들기'}
+              {isRunning ? '3D 생성 중...' : '🚀 3D 방 만들기'}
             </button>
             {project.status === 'ready' && (
               <button className="primary" onClick={onOpenViewer}>

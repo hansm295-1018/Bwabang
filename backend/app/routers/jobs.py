@@ -156,7 +156,7 @@ def start_reconstruction(project_id: str, background_tasks: BackgroundTasks) -> 
 
         active_mode = _resolve_active_worker_mode()
         init_msg = (
-            "GPU PC(VGGT 워커)가 작업을 수령하기를 기다리는 중..."
+            "GPU PC가 작업을 수령하기를 기다리는 중..."
             if active_mode == "pull_queue"
             else "작업 대기열에 등록되었습니다."
         )
@@ -268,7 +268,7 @@ async def worker_push_callback(
     job_id: str,
     status: str = Form("done"),
     progress: int = Form(100),
-    stage_message: str = Form("VGGT 3D 방(room_3d.html) 생성 완료"),
+    stage_message: str = Form("3D 방 생성 완료"),
     dimensions_summary: str | None = Form(None),
     error_message: str | None = Form(None),
     model_file: UploadFile | None = File(None),

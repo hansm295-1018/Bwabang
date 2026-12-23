@@ -11,7 +11,7 @@ const STATUS_LABEL: Record<string, string> = {
   failed: '생성 실패',
 };
 
-const ROOM_TYPES = ['오픈형 원룸', '분리형 원룸', '투룸', 'LH·SH 행복주택', '오피스텔'];
+const ROOM_TYPES = ['오픈형 원룸', '분리형 원룸', '투룸', '행복주택', '오피스텔'];
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -106,7 +106,7 @@ export default function HomePage() {
               {health.worker_mode === 'pull_queue' && (
                 <span className={`badge ${health.gpu_worker_online ? 'ready' : 'warn'}`}>
                   {health.gpu_worker_online
-                    ? `🟢 GPU 워커 온라인 (${health.last_worker_id ?? 'VGGT'})`
+                    ? `🟢 GPU 워커 온라인 (${health.last_worker_id ?? 'GPU PC'})`
                     : '🟡 GPU 워커 대기 중'}
                 </span>
               )}
@@ -131,7 +131,7 @@ export default function HomePage() {
         <section className="card" style={{ marginBottom: 22 }}>
           <div className="card-title">새 방 등록하기</div>
           <p className="muted" style={{ marginBottom: 12 }}>
-            직방·LH·SH 공고 사진과 전용면적을 올리면 VGGT가 3D 방을 만들고, 웹에서 바로 걸어 다니며 크기를 체감할 수 있습니다.
+            직방 공고 사진과 전용면적을 올리면 3D 방을 만들고, 웹에서 바로 걸어 다니며 크기를 체감할 수 있습니다.
           </p>
           <form style={{ display: 'flex', flexDirection: 'column', gap: 10 }} onSubmit={handleCreate}>
             <div className="row">
