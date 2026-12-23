@@ -323,7 +323,9 @@
 .show-head > p:last-child { font-size: clamp(15px, 1.4vw, 19px); color: var(--soft-ink); }
 .show-flow { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1.7fr); gap: 16px; height: min(52svh, 480px); min-height: 260px; }
 .show-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 12px; min-height: 0; }
-.show-photos img { width: 100%; height: 100%; min-height: 0; object-fit: cover; border-radius: 6px; }
+/* Keep intrinsic image sizes out of nested grid sizing in Safari. */
+.show-photo { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 6px; }
+.show-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .show-arrow { align-self: center; justify-self: center; color: var(--accent); }
 .show-arrow svg { width: 32px; height: 32px; }
 .show-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }

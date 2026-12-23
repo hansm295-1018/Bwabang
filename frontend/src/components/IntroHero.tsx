@@ -9,7 +9,7 @@ const GLIDE_MS = 650;
 const SCREENS = '.intro-hero, .show-screen, .archive-header';
 const STEP_S = .22;
 const START_S = .4; // 화면이 거의 멈춘 뒤부터 나타나기 시작한다.
-const STEPS = '.show-head, .show-photos img, .show-arrow, .show-flow .show-3d, .show-pair figure, .show-foot > *, '
+const STEPS = '.show-head, .show-photo, .show-arrow, .show-flow .show-3d, .show-pair figure, .show-foot > *, '
   + '.archive-header > *, .library-toolbar > *, .archive-side-left, .room-stage, .archive-side-right, .archive-grid-card';
 
 type Props = { roomCount: number; onCreate: () => void };
