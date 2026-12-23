@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import type { ProjectDetailOut } from '../types/api';
 import { useWalkKeys } from '../useWalkKeys';
 
-type IconName = 'cube' | 'photo' | 'share' | 'expand' | 'orbit' | 'top' | 'walk' | 'arrow';
+type IconName = 'cube' | 'photo' | 'share' | 'expand' | 'orbit' | 'top' | 'walk' | 'arrow' | 'save';
 export function SpaceIcon({ name }: { name: IconName }) {
   const paths: Record<IconName, string> = {
     cube: 'm12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5M12 12 3 7m9 5v10',
@@ -15,6 +15,7 @@ export function SpaceIcon({ name }: { name: IconName }) {
     top: 'm12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5',
     walk: 'M12 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm-4 20v-7H6v-4l6-2 6 2v4h-2v7m-4-6v6',
     arrow: 'M4 12h16m-6-6 6 6-6 6',
+    save: 'M5 14v6h14v-6M12 3v13m-5-5 5 5 5-5',
   };
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={paths[name]} stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
@@ -53,11 +54,13 @@ const ROOM_SCRIPT = `{
   document.getElementById('rst')?.addEventListener('click', () => {
     const [o, w] = JSON.parse(start);
     Object.assign(O, o); Object.assign(Wk, w); apply();
+    const eh = document.getElementById('eh');
+    if (eh) eh.value = Math.round(Wk.e[2] * 100);
     document.querySelectorAll('#modes [data-m=orbit],#kind [data-k=model],#dim[aria-pressed=false]').forEach((b) => b.click());
   });
   // GPU PC 결과물의 제목은 '방 이름 + 방 종류'라서 샘플처럼 방 크기로 바꾼다
   if (typeof D !== 'undefined' && D.title && D.rooms) document.getElementById('t').textContent = document.querySelector('.lab')?.textContent.replace('\\n', ' ') ?? '';
-  if (typeof H !== 'undefined' && H.walk) H.walk = '끌어서 둘러보고, W A S D나 방향키로 움직입니다. 눈높이는 아래 내 키로 맞춥니다.';
+  if (document.getElementById('bwabang-viewer-shell') && typeof H !== 'undefined' && H.walk) H.walk = '끌어서 둘러보고, W A S D나 방향키로 움직입니다. 눈높이는 아래 내 키로 맞춥니다.';
 }`;
 
 /** 뷰어를 새 화면에 맞춘다. onView를 주면(비교 화면) 뷰어 안에서 바뀐 보기 방식을 알린다. */
@@ -179,6 +182,19 @@ export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerPr
       else setExpanded(true);
     } catch { setExpanded(true); }
   }
+  /** 뷰어 HTML은 파일 하나로 열리므로, 사이트에서 고친 제목·되돌리기만 덧붙여 저장한다. */
+  async function saveHtml() {
+    try {
+      const response = await fetch(project.asset_url!);
+      if (!response.ok) throw new Error();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([await response.text(), `<script>${ROOM_SCRIPT}</script>`], { type: 'text/html' }));
+      link.download = `${project.title}.html`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      setViewerError(null);
+    } catch { setViewerError('파일을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
+  }
   function movePhoto(step: number) {
     setPhotoIndex((current) => current === null || sources.length === 0 ? current : (current + step + sources.length) % sources.length);
   }
@@ -197,7 +213,7 @@ export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerPr
       <div className="space-dashboard-footer"><p><i />{isSample ? '샘플 3D 공간 · 실제 방 복원 결과가 아닙니다.' : '사진으로 재구성한 참고용 공간입니다. 실제 치수와 다를 수 있어요.'}</p><span className="micro-label">LOOK CLOSER. FEEL THE SPACE.</span></div>
     </section>
     {viewerError && <div className="space-inline-error" role="alert">{viewerError}</div>}
-    <div className="space-action-strip"><Link to={`/compare?a=${project.id}`}><SpaceIcon name="cube" /><span>다른 방과 나란히 비교</span><span>↗</span></Link><button onClick={onGoUpload}><SpaceIcon name="photo" /><span>사진 관리 · 공간 다시 만들기</span><span>↗</span></button><a href={project.asset_url} target="_blank" rel="noreferrer"><SpaceIcon name="expand" /><span>새 탭에서 크게 보기</span><span>↗</span></a></div>
+    <div className="space-action-strip"><Link to={`/compare?a=${project.id}`}><SpaceIcon name="cube" /><span>다른 방과 나란히 비교</span><span>↗</span></Link><button onClick={onGoUpload}><SpaceIcon name="photo" /><span>사진 관리 · 공간 다시 만들기</span><span>↗</span></button><a href={project.asset_url} target="_blank" rel="noreferrer"><SpaceIcon name="expand" /><span>새 탭에서 크게 보기</span><span>↗</span></a><button onClick={() => void saveHtml()}><SpaceIcon name="save" /><span>HTML 파일로 저장</span><span>↓</span></button></div>
     {(sources.length > 0 || project.memo) && <section className="space-source-section" id="room-originals"><div className="space-source-heading"><div><p className="micro-label">BACK TO THE DETAILS</p><h2>사진으로 한 번 더.</h2></div><span>{photos.length}장의 방 사진{floorplans.length > 0 ? ` · ${floorplans.length}장의 평면도` : ''}</span></div><div className="space-source-grid">{sources.map((file, index) => <button key={file.id} className="space-source-photo" onClick={() => setPhotoIndex(index)} aria-label={`${file.file_kind === 'floorplan' ? '평면도' : '방 사진'} ${index + 1} 크게 보기`}><div><img src={file.public_url} alt={file.original_filename} loading="lazy" /><SpaceIcon name="expand" /></div><span><b>{String(index + 1).padStart(2, '0')}</b>{file.file_kind === 'floorplan' ? '평면도' : '방 사진'}<span>↗</span></span></button>)}</div>{project.memo && <p className="space-project-memo"><span className="micro-label">A NOTE TO REMEMBER</span>{project.memo}</p>}</section>}
     <dialog ref={lightboxRef} className="space-lightbox" onClose={() => setPhotoIndex(null)} onClick={(event) => { if (event.target === event.currentTarget) lightboxRef.current?.close(); }} onKeyDown={(event) => { if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); movePhoto(event.key === 'ArrowRight' ? 1 : -1); } }} aria-label="원본 사진 크게 보기">
       {photoIndex !== null && sources[photoIndex] && <div className="lightbox-content"><div className="lightbox-header"><span className="micro-label">THE ORIGINAL · {String(photoIndex + 1).padStart(2, '0')} / {String(sources.length).padStart(2, '0')}</span><button aria-label="원본 사진 닫기" onClick={() => lightboxRef.current?.close()}>×</button></div><img src={sources[photoIndex].public_url} alt={sources[photoIndex].original_filename} /><div className="lightbox-footer"><button aria-label="이전 원본 사진" onClick={() => movePhoto(-1)} disabled={sources.length < 2}>← 이전</button><span>{sources[photoIndex].file_kind === 'floorplan' ? '평면도' : '방 사진'}</span><button aria-label="다음 원본 사진" onClick={() => movePhoto(1)} disabled={sources.length < 2}>다음 →</button></div></div>}
