@@ -127,6 +127,15 @@ def crime(gu: str) -> list[Crime]:
     ]
 
 
+def crime_in_words(gu: str, rows: list[Crime]) -> str:
+    """안전하다, 위험하다는 판단은 하지 않고 서울 25개 구의 중간과 견준 정도만 말한다."""
+    ratios = [row["rate"] / row["seoul"] for row in rows]
+    theft, violence = ("적은" if r <= 0.85 else "많은" if r >= 1.15 else "비슷한" for r in ratios)
+    if theft == violence:
+        return f"{gu}는 서울 중간과 견주면 절도와 폭력 모두 {theft} 편이에요."
+    return f"{gu}는 서울 중간과 견주면 절도는 {theft} 편이고 폭력은 {violence} 편이에요."
+
+
 def rents(conn: psycopg.Connection, area: str, size_m2: float | None, deposit: int | None) -> Rents:
     """같은 동에서 넓이와 보증금이 비슷한 새 월세 계약의 중간값. 보증금이 크면 월세가 내려가서 비슷한 것끼리만 견준다."""
     deposits = (500, 2000) if deposit is None else (deposit // 2, max(deposit * 2, 500))

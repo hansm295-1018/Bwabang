@@ -198,7 +198,7 @@ def test_room_info(client: TestClient, monkeypatch):
     rooms = client.get("/api/room-info").json()
     assert {r["id"] for r in rooms} == {pid, broken, photos}
     rooms = [r for r in rooms if r["id"] == pid]
-    assert rooms[0]["summary"].startswith("아직 이 방의 정보가 없어요.")
+    assert rooms[0]["summary"].startswith("주소와 창 방향을 넣으면")
     assert (rooms[0]["places"], rooms[0]["sun"], rooms[0]["area"]) == ([], None, None)
 
     # 주소로 표를 채우면 동네 이름과 계산한 값만 남고 주소는 저장되지 않는다
@@ -212,15 +212,16 @@ def test_room_info(client: TestClient, monkeypatch):
         __exit__ = lambda *_: None
         execute = lambda self, sql, args: asked.append(args) or NS(fetchall=lambda: points if "road_points" in sql else market if "FROM rents" in sql else kinds, fetchone=lambda: (824, 1000))
 
-    # 숫자가 섞인 한줄평은 버리고 한 번 더 쓰게 하고, 스스로 고쳐 쓴 답은 마지막 줄만 쓴다
+    # 숫자가 섞인 글은 버리고 한 번 더 쓰게 하고, 스스로 고쳐 쓴 답은 마지막 줄만 쓴다
     texts = ["편의점이 100m예요.", "편의점이 멀어요.\n\nWait, fix.\n\n\"편의점이 가까워요\""]
     create = lambda **kw: calls.append(kw["messages"][0]["content"]) or NS(stop_reason="end_turn", content=[NS(type="thinking"), NS(type="text", text=texts[(len(calls) - 1) % 2])])
     monkeypatch.setattr(info.anthropic, "Anthropic", lambda **_: NS(messages=NS(create=create)))
     monkeypatch.setattr(info.psycopg, "connect", lambda *_, **__: Conn())
     save = lambda **body: client.put(f"/api/room-info/{pid}", json=body)
+    crime = "강남구는 서울 중간과 견주면 절도는 적은 편이고 폭력은 비슷한 편이에요."
     done = save(address="서울특별시 강남구 봉은사로 48길 44-6, 301호", facing="남", floor=7, deposit=1000, rent=60).json()
     assert asked[0] == {"road": "봉은사로48길", "gu": "강남구"} and abs(asked[1]["lat"] - 37.5004) < 1e-9
-    assert (done["area"], done["summary"], len(calls)) == ("강남구 역삼동", "편의점이 가까워요.", 2)
+    assert (done["area"], done["summary"], len(calls)) == ("강남구 역삼동", f"편의점이 가까워요. {crime}", 2)
     assert done["places"][0] == {"name": "편의점", "meters": 100, "word": "바로 근처예요", "count": 2}
     assert done["places"][3] == {"name": "빨래방", "meters": None, "word": "걸어갈 거리에 없어요", "count": 0}
     assert [(p["name"], p["meters"]) for p in done["safety"]] == [("안심귀갓길", 100)]
@@ -229,8 +230,8 @@ def test_room_info(client: TestClient, monkeypatch):
     assert asked[2] == ("강남구", "역삼동", 500, 2000, 14, 28)
     assert done["rents"]["kinds"][0] == {"name": "빌라·원룸", "count": 312, "low": 70, "mid": 80, "high": 90}
     assert asked[3] == (7, "강남구", "역삼동") and (done["floor"], done["view"]) == (7, 82)
-    assert "월세: 동네 비슷한 방보다 낮은 편" in calls[0] and "이 방의 층: 동네 건물 대부분보다 높아서" in calls[0]
-    assert "빨래방: 걸어갈 거리에 없어요" in calls[0] and "안심" not in calls[0] and "절도" not in calls[0] and "여름" not in calls[0]
+    assert "이 방 월세: 동네 비슷한 방보다 낮은 편" in calls[0] and "이 방의 층: 동네 건물 대부분보다 높아서" in calls[0]
+    assert "빨래방: 걸어갈 거리에 없어요" in calls[0] and "절도" not in calls[0] and "여름" not in calls[0]
     with get_conn() as conn:
         assert "봉은사로" not in str([tuple(r) for r in conn.execute("SELECT * FROM room_info")])
 
@@ -242,7 +243,8 @@ def test_room_info(client: TestClient, monkeypatch):
     assert asked == [("강남구", "역삼동", 50, 500, 14, 28), (7, "강남구", "역삼동")]  # 보증금이나 층이 바뀌면 다시 견준다
     north = save(facing="북", deposit=1000).json()
     assert (north["floor"], north["view"]) == (None, None) and "층:" not in calls[-1]
-    assert north["summary"].endswith("층수, 이 방 월세 정보는 없어요.")
+    # 이 방 월세를 모르면 시세를 말한다
+    assert north["summary"] == f"이 동네 월세는 보통 빌라·원룸 80만 원, 오피스텔 100만 원쯤이에요. 편의점이 가까워요. {crime}" and "월세" not in calls[-1]
     assert save(rent=0).status_code == save(deposit=-1).status_code == save(floor=0).status_code == 422
     assert north["places"] == done["places"] and north["sun"][0] == {"season": "겨울", "hours": 0, "spans": [], "depth": None}
     for wrong in ("부산 해운대구 해운대로 620", "역삼동 690-42", "강남구 봉은사로48길 99"):
@@ -254,10 +256,10 @@ def test_room_info(client: TestClient, monkeypatch):
     assert bare["area"] == "강남구 역삼동" and (bare["sun"][0]["hours"], bare["sun"][0]["depth"]) == (7, None)
     assert "겨울 햇빛(남향): 오래 듦\n" in calls[-1]
 
-    # 하루 한도를 넘으면 모델을 부르지 않고 표를 보라고 한다
+    # 하루 한도를 넘으면 모델을 부르지 않고 코드가 쓴 문장만 보여 준다
     used = len(calls)
     monkeypatch.setattr(info, "DAILY_LIMIT", 1)
-    assert save(facing="남", floor=7, rent=60).json()["summary"] == "아래 표에서 방 정보를 확인해 보세요." and len(calls) == used
+    assert save(facing="남", floor=7, rent=60).json()["summary"] == crime and len(calls) == used
     assert client.delete(f"/api/projects/{pid}").status_code == 200
 
 
