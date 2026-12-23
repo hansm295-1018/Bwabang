@@ -53,6 +53,17 @@ export function prepareRoomFrame(frame: HTMLIFrameElement | null, onView: (mode:
         const current = VIEW_MODES.find((mode) => viewButton(frame, mode)?.getAttribute('aria-pressed') === 'true');
         if (current) onView(current);
       }).observe(modes, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
+      // GPU PC 결과물에는 높이 입력칸이 없어 SET_USER_HEIGHT를 받아 줄 코드를 넣는다. Wk·dirty는 뷰어 안의 스크립트에서만 닿는다.
+      if (!doc.getElementById('eh')) {
+        const script = doc.createElement('script');
+        script.textContent = `{
+          let height = 0;
+          const apply = () => { if (height && typeof Wk !== 'undefined' && Wk.e[2] !== height) { Wk.e[2] = height; dirty = true; } };
+          addEventListener('message', (e) => { if (e.data?.type === 'SET_USER_HEIGHT') { height = e.data.eyeHeightM; apply(); } });
+          addEventListener('pointermove', apply); // 사진 위치에서 끌면 뷰어가 높이를 1.55로 되돌린다
+        }`;
+        doc.head.appendChild(script);
+      }
       // GPU PC 결과물은 걷기를 켜야만 WASD가 먹으므로, 키를 누르면 걷기를 대신 켠다.
       doc.defaultView?.addEventListener('keydown', (e) => {
         const walk = viewButton(frame, 'walk');
@@ -70,6 +81,7 @@ export function sendRoomHeight(frame: HTMLIFrameElement | null, heightCm: number
     try {
       const input = frame.contentDocument?.getElementById('eh') as HTMLInputElement | null;
       if (input) { input.value = String(Math.round(eyeHeightM * 100)); input.dispatchEvent(new Event('change', { bubbles: true })); }
+      else frame.contentDocument?.querySelector<HTMLElement>('#modes [data-m="walk"]')?.click();
     } catch { /* The viewer still receives the height message. */ }
   }
 }
