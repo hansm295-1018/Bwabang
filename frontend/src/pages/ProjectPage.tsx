@@ -1,6 +1,6 @@
 import BrandLogo from '../components/BrandLogo';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import EmbeddedViewer, { SpaceIcon } from '../components/EmbeddedViewer';
 import UploadPanel from '../components/UploadPanel';
@@ -14,6 +14,7 @@ const STATUS_LABEL: Record<string, string> = { draft: '사진을 모으는 중',
 
 export default function ProjectPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  const navigate = useNavigate();
   const [project, setProject] = useState<ProjectDetailOut | null>(null);
   const [activeJob, setActiveJob] = useState<JobOut | null>(null);
   const [tab, setTab] = useState<ViewTab>('upload');
@@ -85,7 +86,7 @@ export default function ProjectPage() {
         : <>
           <div className="project-tabbar"><nav aria-label="방 상세 메뉴"><button className={tab === 'viewer' ? 'active' : ''} onClick={() => setTab('viewer')} disabled={!project.asset_url} aria-pressed={tab === 'viewer'}><SpaceIcon name="cube" />공간 둘러보기</button><button className={tab === 'upload' ? 'active' : ''} onClick={() => setTab('upload')} aria-pressed={tab === 'upload'}><SpaceIcon name="photo" />사진 · 공간 관리<span>{project.files.length.toString().padStart(2, '0')}</span></button></nav><span className="project-status"><i className={project.status === 'ready' ? 'is-ready' : ''} />{STATUS_LABEL[project.status] ?? project.status}</span></div>
           {tab === 'viewer' ? <EmbeddedViewer key={project.id} project={project} onGoUpload={() => setTab('upload')} />
-            : <section className="space-upload"><div className="space-upload-intro"><span className="micro-label">BUILD YOUR SPACE</span><h2>사진에서 시작되는 나의 공간.</h2><p>여러 각도의 사진을 모아두면 방의 구조를 더 자세히 살펴볼 수 있어요.</p></div><UploadPanel project={project} activeJob={activeJob} onRefresh={fetchProject} onJobStarted={setActiveJob} onOpenViewer={() => setTab('viewer')} /></section>}
+            : <section className="space-upload"><div className="space-upload-intro"><span className="micro-label">BUILD YOUR SPACE</span><h2>사진에서 시작되는 나의 공간.</h2><p>여러 각도의 사진을 모아두면 방의 구조를 더 자세히 살펴볼 수 있어요.</p></div><UploadPanel project={project} activeJob={activeJob} onRefresh={fetchProject} onJobStarted={() => { navigate('/', { state: { roomId: project.id } }); window.scrollTo(0, 0); }} onOpenViewer={() => setTab('viewer')} /></section>}
         </>}
     </main>
     <footer className="archive-footer"><span>SMALL ROOMS. BIG POSSIBILITIES.</span><Link to="/">다른 공간도 둘러볼까요? ↗</Link><span>봐방 © {new Date().getFullYear()}</span></footer>

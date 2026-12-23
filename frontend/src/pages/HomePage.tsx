@@ -1,8 +1,9 @@
 import BrandLogo from '../components/BrandLogo';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HealthOut, ProjectSummaryOut } from '../types/api';
+import MakingRooms from '../components/MakingRooms';
 import RoomArchive, { Arrow, RoomImage, ROOM_STATUS } from '../components/RoomArchive';
 import '../archive.css';
 
@@ -10,6 +11,7 @@ const ROOM_TYPES = ['오픈형 원룸', '분리형 원룸', '투룸', '행복주
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [health, setHealth] = useState<HealthOut | null>(null);
   const [projects, setProjects] = useState<ProjectSummaryOut[]>([]);
@@ -27,7 +29,7 @@ export default function HomePage() {
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState('recent');
   const [view, setView] = useState<'gallery' | 'grid'>('gallery');
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(location.state?.roomId ?? null);
 
   const visibleRooms = useMemo(() => projects.filter((room) => {
     const matches = `${room.title} ${room.room_type} ${room.memo}`.toLocaleLowerCase().includes(query.toLocaleLowerCase());
@@ -46,6 +48,9 @@ export default function HomePage() {
     setLoading(false);
   }
   useEffect(() => { void loadAll(); }, []);
+  const refreshRooms = useCallback(async () => {
+    try { setProjects(await api.listProjects()); } catch { /* 다음 확인 때 다시 받는다 */ }
+  }, []);
   function toggleCompare(id: string) {
     setCompareIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev.slice(-1), id]);
   }
@@ -85,6 +90,7 @@ export default function HomePage() {
       <button className="archive-add" onClick={openCreate}><span>+</span>새 방 담기</button>
     </header>
     <main>
+      <MakingRooms rooms={projects} onChange={refreshRooms} />
       <section className="archive-intro">
         <div><p className="micro-label intro-eyebrow"><span />YOUR SPACE, YOUR PACE.</p><h1>눈여겨본 방들,<br /><span>한 걸음 더 가까이.</span></h1></div>
         <div className="intro-aside"><p>사진으로 발견하고,<br />3D로 느껴보는 나의 다음 공간.</p><button onClick={() => void handleSeedDemo()} disabled={seeding}>{seeding ? '샘플을 여는 중' : '20m² 샘플 공간 체험하기'}<Arrow /></button></div>
