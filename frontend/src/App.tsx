@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import ComparePage from './pages/ComparePage';
 import HomePage from './pages/HomePage';
@@ -8,7 +8,7 @@ import ProjectPage from './pages/ProjectPage';
 export default function App() {
   const { pathname } = useLocation();
   // 다른 화면으로 넘어가면 맨 위에서 시작한다. 홈은 보던 위치를 스스로 맞춘다
-  useEffect(() => { if (pathname !== '/') window.scrollTo(0, 0); }, [pathname]);
+  useLayoutEffect(() => { if (pathname !== '/') window.scrollTo(0, 0); }, [pathname]);
 
   return (
     <Routes>
