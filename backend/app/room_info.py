@@ -49,7 +49,7 @@ class Point(TypedDict):
     name: str
     level: Literal["good", "normal", "bad"]
     line: str
-    why: str
+    why: str  # 덧붙일 까닭이 없으면 빈 글
 
 
 # 구별 (절도, 폭력, 하루 평균 있는 사람). 건수는 경찰청 '범죄 발생 지역별 통계' 2025년(공공데이터포털 3074462), 폭력은 폭력범죄 대분류의 합.
@@ -135,25 +135,12 @@ def crime(gu: str) -> list[Crime]:
     ]
 
 
-def crime_point(gu: str, rows: list[Crime], safety: list[Place]) -> Point:
-    """서울 25개 구의 중간과 견준다. 구 전체 통계라 이 집 앞이 안전하다, 위험하다고는 하지 않는다."""
+def crime_point(rows: list[Crime]) -> Point:
+    """서울 25개 구의 중간과 견준다. 절도, 폭력 같은 말은 겁을 주므로 표에만 두고 한 줄로만 말한다."""
     ratios = [row["rate"] / row["seoul"] for row in rows]
-    theft, violence = ("적은 편" if r <= 0.85 else "많은 편" if r >= 1.15 else "중간쯤" for r in ratios)
-    better = [theft, violence].count("적은 편") - [theft, violence].count("많은 편")
-    why = f"{gu}는 절도와 폭력이 모두 {theft}이에요." if theft == violence else f"{gu}는 절도가 {theft}이고 폭력은 {violence}이에요."
-    meters = safety[0]["meters"]
-    if meters is None:
-        why += " 걸어갈 거리에 안심귀갓길은 없어요."
-    elif meters > 300:
-        why += " 안심귀갓길까지는 좀 걸어야 해요."
-    else:
-        why += f" {'대신 경찰이 정한 안심귀갓길이' if better < 0 else '경찰이 정한 안심귀갓길도'} {safety[0]['word']}."
-    if better > 0:
-        return {"name": "치안", "level": "good", "line": "서울에서 치안 걱정이 덜한 편이에요", "why": why}
-    if better < 0:
-        care = "밤길은" if violence == "많은 편" else "문단속은"
-        return {"name": "치안", "level": "bad", "line": f"{care} 조금 신경 쓰는 게 좋아요", "why": why}
-    return {"name": "치안", "level": "normal", "line": "치안은 서울에서 보통이에요", "why": why}
+    low, high = sum(r <= 0.85 for r in ratios), sum(r >= 1.15 for r in ratios)
+    level, word = ("good", "좋은") if low == len(rows) else ("bad", "조금 아쉬운") if high > low else ("normal", "적당한")
+    return {"name": "치안", "level": level, "line": f"서울에서 {word} 편이에요", "why": ""}
 
 
 def shops_point(places: list[Place]) -> Point:

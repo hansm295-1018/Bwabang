@@ -123,7 +123,7 @@ def room_points(row: dict, items: list[dict] | None) -> list[Point]:
     elif lower is not None:
         out.append(floor_point(lower))
     if data.get("crime"):
-        out.append(crime_point(row["area"].split(" ")[0], data["crime"], data["safety"]))
+        out.append(crime_point(data["crime"]))
     return out
 
 
@@ -138,12 +138,13 @@ def within_limit() -> bool:
 
 def summarize(row: dict, items: list[dict] | None) -> str | None:
     """항목별 판단을 한 줄로 묶는다. 안 되면 None."""
-    # 월세를 안 적은 방의 월세 줄은 시세 숫자뿐이라 뺀다
-    points = [p for p in room_points(row, items) if p["name"] != "월세" or row["rent"]]
+    # 월세를 안 적은 방의 월세 줄은 시세 숫자뿐이라 뺀다. 치안은 큰 글씨로 말하면 겁을 주므로 항목 한 줄로만 둔다
+    points = [p for p in room_points(row, items) if p["name"] != "치안" and (p["name"] != "월세" or row["rent"])]
     pick = lambda level: [f"[{LEVELS[level]}] {p['name']}: {p['line']}" for p in points if p["level"] == level][:2]
     facts = pick("good") + pick("bad")
     if len(facts) < 2:
         facts += pick("normal")
+    # 하나뿐이면 묶을 것이 없고, 모델이 없는 내용을 지어내 채운다
     if len(facts) < 2 or not settings.anthropic_api_key or not within_limit():
         return None
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=20, max_retries=1)

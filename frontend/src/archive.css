@@ -241,7 +241,7 @@
 .info-points svg { width: 22px; height: 22px; border-radius: 50%; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .info-points .is-good { background: var(--accent); }
 .info-points .is-normal { background: #8b8e84; }
-.info-points .is-bad { background: #b14833; }
+.info-points .is-bad { background: #a06a1c; }
 .info-points span { font-size: 15px; color: var(--soft-ink); }
 .info-points strong { font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
 .info-points small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.55; color: var(--soft-ink); }

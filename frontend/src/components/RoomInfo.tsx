@@ -128,7 +128,7 @@ export default function RoomInfo({ roomId, opens }: { roomId: string; opens: num
     </header>
     {!!room.points.length && <ul className="info-points">{room.points.map(({ name, level, line, why }) => <li key={name}>
       <svg className={`is-${level}`} viewBox="0 0 24 24" role="img" aria-label={LEVELS[level].label}><path d={LEVELS[level].mark} /></svg>
-      <span>{name}</span><p><strong>{line}</strong><small>{why}</small></p>
+      <span>{name}</span><p><strong>{line}</strong>{why && <small>{why}</small>}</p>
     </li>)}</ul>}
     {(room.area || room.facing) && <div className="info-board">
       <RentTable rents={room.rents} rent={room.rent} />

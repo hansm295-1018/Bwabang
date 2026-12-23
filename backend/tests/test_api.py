@@ -239,14 +239,14 @@ def test_room_info(client: TestClient, monkeypatch):
     # 항목별 판단은 코드가 정하고, LLM에는 숫자가 든 이유 없이 좋은 것과 아쉬운 것을 둘씩만 준다
     assert lines(done) == [
         ("월세", "good", "동네 비슷한 방보다 싼 편이에요"), ("생활", "good", "장 보기 편해요"),
-        ("햇빛", "good", "겨울에도 해가 오래 들어요"), ("치안", "good", "서울에서 치안 걱정이 덜한 편이에요"),
+        ("햇빛", "good", "겨울에도 해가 오래 들어요"), ("치안", "normal", "서울에서 적당한 편이에요"),
     ]
     assert calls[0] == "\n".join(f"[좋음] {name}: {line}" for name, _, line in lines(done)[:2])
     assert why(done) == {
         "월세": "비슷한 방은 보통 빌라·원룸 70~90만 원, 오피스텔 88~110만 원이에요.",
         "생활": "편의점, 마트·슈퍼, 약국은 가까워요. 빨래방은 근처에 없어요.",
         "햇빛": "남향이라 앞이 트여 있으면 하루 7시간쯤 들어요. 한낮에는 방 안쪽까지 닿아요. 동네에서 높은 층이에요.",
-        "치안": "강남구는 절도가 적은 편이고 폭력은 중간쯤이에요. 경찰이 정한 안심귀갓길도 바로 근처예요.",
+        "치안": "",
     }
     with get_conn() as conn:
         assert "봉은사로" not in str([tuple(r) for r in conn.execute("SELECT * FROM room_info")])
@@ -279,6 +279,11 @@ def test_room_info(client: TestClient, monkeypatch):
     bare = next(r for r in client.get("/api/room-info").json() if r["id"] == photos)
     assert "한낮에는 방 안쪽까지" in why(bare)["햇빛"] and bare["sun"][0]["depth"]
 
+    # 묶을 항목이 하나뿐이면 모델을 부르지 않는다. 치안은 맨 위 결론에 넣지 않는다
+    used = len(calls)
+    alone = save(facing=None, floor=None, rent=None, deposit=None).json()
+    assert (alone["summary"], len(calls)) == (None, used) and "치안" in {p["name"] for p in alone["points"]}
+    assert not any("치안" in call for call in calls)
     # 하루 한도를 넘으면 모델을 부르지 않고 코드가 정한 판단만 보여 준다
     used = len(calls)
     monkeypatch.setattr(info, "DAILY_LIMIT", 1)
@@ -305,11 +310,9 @@ def test_points_say_what_the_numbers_mean():
     assert (sun("남", 9)["level"], sun("남", 9)["line"]) == ("normal", "방향은 좋지만 앞 건물에 가릴 수 있어요") and "낮은 층이에요" in sun("남", 9)["why"]
     assert [floor_point(v)["level"] for v in (9, 50, 82)] == ["normal", "normal", "good"] and "9%만" in floor_point(9)["why"]
 
-    far = [{"name": "안심귀갓길", "meters": None, "word": "", "count": 0}]
-    safe = {gu: crime_point(gu, crime(gu), far) for gu in CRIME}
-    assert [safe[gu]["level"] for gu in ("강남구", "도봉구", "중구", "용산구")] == ["good", "normal", "bad", "bad"]
-    # 절도만 많은 구에 밤길 이야기를 하지 않는다
-    assert (safe["중구"]["line"][:3], safe["용산구"]["line"][:3]) == ("문단속", "밤길은") and "안심귀갓길은 없어요" in safe["강남구"]["why"]
+    # 치안은 겁주지 않게 한 줄로만 말하되, 서울 중간보다 나쁜 구를 적당하다고 하지는 않는다
+    assert [crime_point(crime(gu))["line"].split()[-2] for gu in ("성북구", "강남구", "도봉구", "용산구")] == ["좋은", "적당한", "적당한", "아쉬운"]
+    assert not any(word in str(crime_point(crime(gu))) for gu in CRIME for word in ("절도", "폭력", "밤길", "위험"))
 
 
 def test_floor_is_added_to_a_table_deployed_before_it(client: TestClient):
