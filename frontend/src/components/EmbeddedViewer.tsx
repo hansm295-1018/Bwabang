@@ -4,13 +4,15 @@ import { Link } from 'react-router-dom';
 import type { ProjectDetailOut } from '../types/api';
 import { useWalkKeys } from '../useWalkKeys';
 
-type IconName = 'cube' | 'photo' | 'share' | 'expand' | 'orbit' | 'top' | 'walk' | 'arrow' | 'save';
+type IconName = 'cube' | 'photo' | 'share' | 'expand' | 'orbit' | 'top' | 'walk' | 'arrow' | 'save' | 'shrink' | 'close';
 export function SpaceIcon({ name }: { name: IconName }) {
   const paths: Record<IconName, string> = {
     cube: 'm12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5M12 12 3 7m9 5v10',
     photo: 'M3 4h18v16H3V4Zm0 12 5-5 4 4 3-3 6 6M8 8h.01',
     share: 'M5 14v6h14v-6M12 16V3m-5 5 5-5 5 5',
     expand: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+    shrink: 'M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6',
+    close: 'M6 6l12 12M18 6 6 18',
     orbit: 'M19 7c-2-3-9-4-13-1s-3 8 0 11 10 4 13 1M19 3v5h-5M7 12l5-3 5 3-5 3-5-3Zm5 3v4',
     top: 'm12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5',
     walk: 'M12 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm-4 20v-7H6v-4l6-2 6 2v4h-2v7m-4-6v6',

@@ -20,6 +20,8 @@ export default function ProjectPage() {
   const [activeJob, setActiveJob] = useState<JobOut | null>(null);
   const [tab, setTab] = useState<ViewTab>('upload');
   const [infoOpens, setInfoOpens] = useState(0);
+  const [infoWide, setInfoWide] = useState(false);
+  const infoRef = useRef<HTMLElement>(null);
   const initializedTab = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +62,9 @@ export default function ProjectPage() {
     return () => window.clearInterval(timer);
   }, [activeJob, fetchProject]);
 
+  // 방에 들어오면 정보 창을 열어 둔다. 휴대폰에서는 3D를 다 가려서 닫아 둔다
+  useEffect(() => { if (window.innerWidth > 600) infoRef.current?.togglePopover(true); }, [project?.id]);
+
   async function handleCopyShareLink() {
     setShareError(false);
     try {
@@ -92,8 +97,11 @@ export default function ProjectPage() {
         </>}
     </main>
     {project && <>
-      <button className="info-open" popoverTarget="room-info" aria-label="방 정보" title="방 정보"><img src="/bwabang-logo.png" alt="" width="34" height="34" /></button>
-      <aside id="room-info" className="info-panel" popover="auto" aria-label="방 정보" onToggle={(event) => { if (event.newState === 'open') setInfoOpens((count) => count + 1); }}><RoomInfo key={project.id} roomId={project.id} opens={infoOpens} /></aside>
+      <button className="info-open" popoverTarget="room-info" aria-label="방 정보" title="방 정보"><img src="/bwabang-logo.png" alt="" /></button>
+      <aside id="room-info" ref={infoRef} className={`info-panel ${infoWide ? 'is-wide' : ''}`} popover="manual" aria-label="방 정보" onToggle={(event) => { if (event.newState === 'open') setInfoOpens((count) => count + 1); }} onKeyDown={(event) => { if (event.key === 'Escape') event.currentTarget.hidePopover(); }}>
+        <div className="info-tools"><span>방 정보</span><button className="info-size" aria-label={infoWide ? '창 줄이기' : '창 키우기'} title={infoWide ? '창 줄이기' : '창 키우기'} onClick={() => setInfoWide(!infoWide)}><SpaceIcon name={infoWide ? 'shrink' : 'expand'} /></button><button popoverTarget="room-info" popoverTargetAction="hide" aria-label="창 닫기" title="창 닫기"><SpaceIcon name="close" /></button></div>
+        {infoOpens > 0 && <RoomInfo key={project.id} roomId={project.id} opens={infoOpens} />}
+      </aside>
     </>}
     <footer className="archive-footer"><span>SMALL ROOMS. BIG POSSIBILITIES.</span><Link to="/">다른 공간도 둘러볼까요? ↗</Link><span>봐방 © {new Date().getFullYear()}</span></footer>
     <span className="sr-only" role="status" aria-live="polite">{copied ? '공간 링크를 복사했습니다.' : ''}</span>
