@@ -3,10 +3,9 @@ from pathlib import Path
 import re
 import shutil
 import uuid
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.db import get_conn, get_storage_dir
-from app.routers.info import refresh_summary
 from app.schemas import (
     JobOut,
     ProjectCreate,
@@ -181,7 +180,6 @@ def patch_project(project_id: str, payload: ProjectPatch) -> ProjectDetailOut:
 @router.post("/api/projects/{project_id}/result-html", response_model=ProjectDetailOut)
 async def upload_viewer_html_directly(
     project_id: str,
-    background_tasks: BackgroundTasks,
     html_file: UploadFile = File(...),
     dimensions_summary: str | None = Form(None),
 ) -> ProjectDetailOut:
@@ -216,7 +214,6 @@ async def upload_viewer_html_directly(
             """,
             (asset_url, dimensions_summary, now, project_id),
         )
-        background_tasks.add_task(refresh_summary, project_id)
         return load_project_detail(conn, project_id)
 
 

@@ -116,10 +116,14 @@ export interface RoomSun {
   depth: number | null;
 }
 
+/** 항목별 판단. 표의 숫자가 살 사람에게 무슨 뜻인지 서버가 정해 준다. */
+export interface RoomPoint { name: string; level: 'good' | 'normal' | 'bad'; line: string; why: string }
+
 export interface RoomInfoOut {
   id: string;
   title: string;
-  summary: string;
+  summary: string | null;
+  points: RoomPoint[];
   area: string | null;
   facing: string | null;
   floor: number | null;

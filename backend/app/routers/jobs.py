@@ -1,4 +1,3 @@
-import asyncio
 from datetime import datetime, timedelta
 from pathlib import Path
 import uuid
@@ -6,7 +5,6 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Header, HTTPExceptio
 
 from app.config import settings
 from app.db import get_conn, get_storage_dir
-from app.routers.info import refresh_summary
 from app.routers.projects import reject_sample, row_to_job_out
 from app.schemas import (
     ClaimJobRequest,
@@ -137,8 +135,6 @@ async def _execute_job(job_id: str, project_id: str) -> None:
                 "UPDATE projects SET status = 'failed', error_message = ?, updated_at = ? WHERE id = ?",
                 (result.error_message, done_at, project_id),
             )
-    if result.status == "done":
-        await asyncio.to_thread(refresh_summary, project_id)
 
 
 @router.post("/api/projects/{project_id}/reconstruct", response_model=JobOut, status_code=202)
@@ -271,7 +267,6 @@ def get_job(job_id: str) -> JobOut:
 @router.post("/api/jobs/{job_id}/callback", response_model=JobOut)
 async def worker_push_callback(
     job_id: str,
-    background_tasks: BackgroundTasks,
     status: str = Form("done"),
     progress: int = Form(100),
     stage_message: str = Form("3D 방 생성 완료"),
@@ -356,5 +351,4 @@ async def worker_push_callback(
             (result_type, asset_url, asset_format, dimensions_summary, now, project_id),
         )
         updated = conn.execute("SELECT * FROM reconstruction_jobs WHERE id = ?", (job_id,)).fetchone()
-    background_tasks.add_task(refresh_summary, project_id)
     return row_to_job_out(updated)

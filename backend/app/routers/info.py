@@ -1,4 +1,4 @@
-"""방 정보: 방마다 월세 시세, 주변 가게, 치안, 햇빛, 전망을 계산해 표로 주고, LLM은 그 표를 글로만 풀어 쓴다."""
+"""방 정보: 방마다 월세 시세, 주변 가게, 치안, 햇빛, 전망을 계산해 표와 항목별 판단으로 주고, LLM은 그 판단을 한 줄로 묶기만 한다."""
 import json
 import logging
 import re
@@ -12,7 +12,9 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.config import settings
 from app.db import get_conn, get_storage_dir
-from app.room_info import Crime, Facing, Place, Rents, Sun, crime, crime_in_words, locate, nearby, rent_in_words, rents, sun_in_words, sunlight, view, view_in_words
+from app.room_info import (
+    Crime, Facing, Place, Point, Rents, Sun, crime, crime_point, floor_point, locate, nearby, rent_point, rents, shops_point, sun_point, sunlight, view,
+)
 
 router = APIRouter(prefix="/api/room-info", tags=["room-info"])
 log = logging.getLogger(__name__)
@@ -21,15 +23,15 @@ MODEL = "claude-haiku-5-5"
 DAILY_LIMIT = 300  # 로그인이 없어 누구나 쓸 수 있으므로 하루 전체 한줄평 수로 비용을 막는다
 MAX_ROOMS = 20  # shortcut: 최근 방 20개까지만 보여 준다, 방이 더 많아지면 나눠서 불러온다
 
-SUMMARY = """방 정보 표를 읽고, 집을 구하는 친구에게 이 방이 어떤 방인지 종합해서 말해 준다.
-- 한국어 해요체로 두세 문장, 합쳐서 100자 안팎. 숫자, 줄바꿈, 이모지, 굵은 글씨는 쓰지 않는다. 인사나 "네" 같은 대답 없이 바로 말한다.
-- 항목을 하나씩 읊지 않는다. 좋은 점은 좋은 점끼리, 아쉬운 점은 아쉬운 점끼리 묶어서 이어 말한다.
-- 층과 햇빛은 함께 보고 이유와 결과를 이어서 말한다. 자료에 '수 있음'이라고 적힌 것은 '~할 수도 있어요'처럼 짐작으로 말한다. 낮거나 높은 것은 건물이 아니라 이 방의 층이다.
-- 월세, 거리, 햇빛, 층은 자료에 적힌 정도를 그대로 따른다. 가까운 곳을 멀다고 하거나 먼 곳을 가깝다고 하지 않는다.
-- 자료에 적힌 사실만 말한다. 따뜻하다, 밝다, 채광이 좋다, 전망이 좋다 같은 느낌이나 확인해 보세요, 기대해 볼 만해요 같은 조언, 어떤 사람에게 맞는지는 덧붙이지 않는다. 자료에 없는 항목은 없다는 말도 하지 않는다.
+SUMMARY = """항목별 판단을 읽고, 집을 구하는 친구에게 이 방이 어떤 방인지 한마디로 말해 준다.
+- 한 문장만, 40자 안팎으로 쓰고 "방이에요."로 끝낸다. 숫자, 이모지, 굵은 글씨는 쓰지 않는다. 인사나 "네" 같은 대답 없이 바로 말한다.
+- 항목은 서로 까닭이 아니다. '~해서', '~들어'로 잇지 않고 '~고'나 '~지만'으로 잇는다. [보통]은 무난하다고 말한다.
+- 판단에 적힌 뜻을 그대로 따른다. 적히지 않은 느낌, 조언, 어떤 사람에게 맞는지는 덧붙이지 않는다.
+예: 장 보기 편하고 겨울에도 해가 오래 드는 방이에요. / 월세는 싸지만 겨울에 해가 잠깐만 드는 방이에요.
 """
-# 숫자는 표와 시세 문장에만 두고, 표에 없는 느낌, 조언, 판단이나 자료 이야기를 덧붙인 글은 버린다
-EXTRA = re.compile(r"\d|안전|위험|걱정|조건|자료|적혀|따뜻|따스|포근|춥|추[운울워위]|밝|환[하한해]|어[둡두]|채광|전망|확인|참고|기대|친구|[다라]면")
+LEVELS = {"good": "좋음", "normal": "보통", "bad": "아쉬움"}
+# 숫자는 표에만 두고, 판단에 없는 느낌이나 조언을 덧붙인 글은 버린다. 한 문장이 아닌 글도 버린다
+EXTRA = re.compile(r"\d|[.!?] |안전|위험|조심|기 좋은|조건|자료|적혀|따뜻|따스|포근|춥|추[운울워위]|밝|환[하한해]|어[둡두]|채광|전망|확인|참고|기대|친구|추천|든든|[다라]면")
 
 
 class InfoIn(BaseModel):
@@ -43,7 +45,8 @@ class InfoIn(BaseModel):
 class RoomInfoOut(BaseModel):
     id: str
     title: str
-    summary: str
+    summary: str | None  # 이 방이 어떤 방인지 한 줄. LLM이 못 쓰면 None
+    points: list[Point]
     area: str | None
     facing: Facing | None
     floor: int | None
@@ -98,20 +101,6 @@ def main_window(items: list[dict]) -> dict | None:
     return max(windows, key=lambda i: max(i["size"][:2]) * i["size"][2], default=None)
 
 
-def explain(row: dict) -> str:
-    if not row["area"] and not row["facing"]:
-        return "주소와 창 방향을 넣으면 방 정보를 정리해 드려요."
-    data = json.loads(row["nearby"] or "{}")
-    # 시세와 치안은 LLM에 맡기면 이 방이 시세보다 싸다는 식으로 지어내서 여기서 쓴다
-    parts = [row["summary"]]
-    if not row["rent"] and (kinds := data.get("rents", {}).get("kinds")):
-        market = ", ".join(f"{k['name']} {k['mid']}만 원" for k in kinds)
-        parts.insert(0, f"이 동네 월세는 보통 {market}쯤이에요.")
-    if data.get("crime"):
-        parts.append(crime_in_words(row["area"].split(" ")[0], data["crime"]))
-    return " ".join(filter(None, parts)) or "아래 표에서 방 정보를 확인해 보세요."
-
-
 def room_sun(row: dict, items: list[dict] | None) -> list[Sun] | None:
     if not row["facing"]:
         return None
@@ -119,6 +108,23 @@ def room_sun(row: dict, items: list[dict] | None) -> list[Sun] | None:
         return sunlight(None, row["facing"])
     win = main_window(items)
     return sunlight(win["z"] + win["size"][2], row["facing"]) if win else []
+
+
+def room_points(row: dict, items: list[dict] | None) -> list[Point]:
+    data = json.loads(row["nearby"] or "{}")
+    lower = data.get("view")
+    out = []
+    if kinds := data.get("rents", {}).get("kinds"):
+        out.append(rent_point(row["rent"], kinds))
+    if data.get("places"):
+        out.append(shops_point(data["places"]))
+    if sun := room_sun(row, items):
+        out.append(sun_point(sun[0], row["facing"], lower))
+    elif lower is not None:
+        out.append(floor_point(lower))
+    if data.get("crime"):
+        out.append(crime_point(row["area"].split(" ")[0], data["crime"], data["safety"]))
+    return out
 
 
 def within_limit() -> bool:
@@ -131,34 +137,26 @@ def within_limit() -> bool:
 
 
 def summarize(row: dict, items: list[dict] | None) -> str | None:
-    """표를 몇 문장으로 풀어 쓴다. 안 되면 None."""
-    # 여름 햇빛은 좋고 나쁨이 갈려서 표에만 둔다. 시세와 치안은 explain이 쓴다
-    data = json.loads(row["nearby"] or "{}")
-    near: dict[str, list[str]] = {}
-    for place in data.get("places", []):
-        near.setdefault(place["word"], []).append(place["name"])
-    facts = [f"{', '.join(names)}: {word}" for word, names in near.items()]
-    if row["rent"] and data.get("rents", {}).get("kinds"):
-        facts.insert(0, f"이 방 월세: {rent_in_words(row['rent'], data['rents']['kinds'])}")
-    if sun := room_sun(row, items):
-        facts.append(f"겨울 햇빛({row['facing']}향): {sun_in_words(sun[0])}")
-    if data.get("view") is not None:
-        facts.append(f"이 방의 층: {view_in_words(data['view'])}")
-    if not facts or not settings.anthropic_api_key or not within_limit():
+    """항목별 판단을 한 줄로 묶는다. 안 되면 None."""
+    # 월세를 안 적은 방의 월세 줄은 시세 숫자뿐이라 뺀다
+    points = [p for p in room_points(row, items) if p["name"] != "월세" or row["rent"]]
+    pick = lambda level: [f"[{LEVELS[level]}] {p['name']}: {p['line']}" for p in points if p["level"] == level][:2]
+    facts = pick("good") + pick("bad")
+    if len(facts) < 2:
+        facts += pick("normal")
+    if len(facts) < 2 or not settings.anthropic_api_key or not within_limit():
         return None
-    # 항목이 하나뿐인데 여러 문장을 쓰게 하면 없는 말을 지어내 늘린다
-    ask = "위 자료로 짧은 한 문장만 써 줘." if len(facts) == 1 else "위 자료로 설명만 써 줘."
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=20, max_retries=1)
     try:
         for _ in range(3):  # 지시를 어긴 글은 다시 쓰게 한다
             reply = client.messages.create(
                 model=MODEL, max_tokens=1500, output_config={"effort": "low"}, system=SUMMARY,
-                messages=[{"role": "user", "content": "\n".join([*facts, "", ask])}],
+                messages=[{"role": "user", "content": "\n".join(facts)}],
             )
             # 가끔 쓴 문장을 스스로 고쳐 다시 쓴다. 그때는 마지막 줄이 고친 문장이다
             text = "".join(b.text for b in reply.content if b.type == "text").strip().split("\n")[-1].strip('"“”, ')
-            if reply.stop_reason == "end_turn" and 0 < len(text) <= 240 and not EXTRA.search(text):
-                return text if text.endswith((".", "!", "?")) else f"{text}."
+            if reply.stop_reason == "end_turn" and len(text) <= 70 and text.rstrip(".").endswith("방이에요") and not EXTRA.search(text):
+                return text.rstrip(".") + "."
     except anthropic.APIError:
         log.warning("한줄평을 만들지 못함", exc_info=True)
     return None
@@ -166,19 +164,12 @@ def summarize(row: dict, items: list[dict] | None) -> str | None:
 
 def room_out(row: dict, items: list[dict] | None) -> RoomInfoOut:
     return RoomInfoOut(
-        id=row["id"], title=row["title"], summary=explain(row),
+        id=row["id"], title=row["title"], points=room_points(row, items),
+        summary=row["summary"] if row["area"] or row["facing"] else "주소와 창 방향을 넣으면 방 정보를 정리해 드려요.",
         area=row["area"], facing=row["facing"], floor=row["floor"], deposit=row["deposit"], rent=row["rent"],
         sun=room_sun(row, items),
         **{"rents": None, "view": None, "places": [], "crime": [], "safety": [], **json.loads(row["nearby"] or "{}")},
     )
-
-
-def refresh_summary(room_id: str) -> None:
-    """3D가 완성되면 창 크기로 햇빛 깊이를 알 수 있어서 글을 다시 쓴다."""
-    row, items = next(((r, i) for r, i in all_rooms() if r["id"] == room_id), (None, None))
-    if row and row["facing"] and (summary := summarize(row, items)):
-        with get_conn() as conn:
-            conn.execute("UPDATE room_info SET summary = ? WHERE project_id = ?", (summary, room_id))
 
 
 @router.get("", response_model=list[RoomInfoOut])

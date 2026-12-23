@@ -85,7 +85,13 @@ export function InfoFields({ form, onChange, hint, query, busy, onError }: { for
   </>;
 }
 
-/** 이 방의 종합 글과 월세·편의시설·치안·일조량·전망 표를 보여 준다. */
+const LEVELS = {
+  good: { label: '좋음', mark: 'm7 12.5 3.5 3.5L17 9' },
+  normal: { label: '보통', mark: 'M8 12h8' },
+  bad: { label: '아쉬움', mark: 'M12 6.5v6.5m0 3.5v.2' },
+};
+
+/** 이 방의 한 줄 결론과 항목별 판단, 월세·편의시설·치안·일조량·전망 표를 보여 준다. */
 export default function RoomInfo({ roomId, opens }: { roomId: string; opens: number }) {
   const [room, setRoom] = useState<RoomInfoOut | null>(null);
   const [form, setForm] = useState(EMPTY_INFO);
@@ -100,7 +106,7 @@ export default function RoomInfo({ roomId, opens }: { roomId: string; opens: num
   useEffect(() => {
     const fail = () => setError('방 정보를 불러오지 못했어요. 새로고침해 주세요.');
     api.listRoomInfo().then((list) => { const item = list.find(({ id }) => id === roomId); if (!item) fail(); else if (room) setRoom(item); else show(item); }, fail);
-    // 창을 열 때마다 새로 받는다. 3D가 완성되면 서버가 글을 다시 쓰기 때문이다. 적던 칸은 건드리지 않는다
+    // 창을 열 때마다 새로 받는다. 3D가 완성되면 햇빛이 닿는 깊이가 더해지기 때문이다. 적던 칸은 건드리지 않는다
   }, [roomId, opens]);
 
   async function save(event: FormEvent) {
@@ -118,8 +124,12 @@ export default function RoomInfo({ roomId, opens }: { roomId: string; opens: num
   return <div className="room-info">
     <header className="info-head" ref={headRef} tabIndex={-1}>
       <h2>{room.title} <small>{[room.area, room.floor && `${room.floor}층`, room.facing && `큰 창 ${room.facing}향`, room.rent && `월세\u00a0${room.deposit ?? '?'}/${room.rent}`].filter(Boolean).join(' · ')}</small></h2>
-      <p>{room.summary}</p>
+      {room.summary && <p>{room.summary}</p>}
     </header>
+    {!!room.points.length && <ul className="info-points">{room.points.map(({ name, level, line, why }) => <li key={name}>
+      <svg className={`is-${level}`} viewBox="0 0 24 24" role="img" aria-label={LEVELS[level].label}><path d={LEVELS[level].mark} /></svg>
+      <span>{name}</span><p><strong>{line}</strong><small>{why}</small></p>
+    </li>)}</ul>}
     {(room.area || room.facing) && <div className="info-board">
       <RentTable rents={room.rents} rent={room.rent} />
       <InfoTable title="편의시설" basis="직선거리" empty={!room.places.length && '주소를 넣으면 볼 수 있어요'}>

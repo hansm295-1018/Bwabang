@@ -44,6 +44,14 @@ class Sun(TypedDict):
     depth: float | None  # 한낮에 햇빛이 닿는 깊이(m). 한낮에 안 들면 None
 
 
+class Point(TypedDict):
+    """표의 숫자가 살 사람에게 무슨 뜻인지. LLM에 맡기면 같은 값에도 판단이 달라져서 여기서 정한다."""
+    name: str
+    level: Literal["good", "normal", "bad"]
+    line: str
+    why: str
+
+
 # 구별 (절도, 폭력, 하루 평균 있는 사람). 건수는 경찰청 '범죄 발생 지역별 통계' 2025년(공공데이터포털 3074462), 폭력은 폭력범죄 대분류의 합.
 # 사는 사람으로 나누면 낮에 사람이 몰리는 중구, 종로구가 부풀어서 서울시 생활인구(2025-10-15 수, 10-19 일을 5:2로 평균)로 나눈다.
 CRIME = {
@@ -127,13 +135,41 @@ def crime(gu: str) -> list[Crime]:
     ]
 
 
-def crime_in_words(gu: str, rows: list[Crime]) -> str:
-    """안전하다, 위험하다는 판단은 하지 않고 서울 25개 구의 중간과 견준 정도만 말한다."""
+def crime_point(gu: str, rows: list[Crime], safety: list[Place]) -> Point:
+    """서울 25개 구의 중간과 견준다. 구 전체 통계라 이 집 앞이 안전하다, 위험하다고는 하지 않는다."""
     ratios = [row["rate"] / row["seoul"] for row in rows]
-    theft, violence = ("적은" if r <= 0.85 else "많은" if r >= 1.15 else "비슷한" for r in ratios)
-    if theft == violence:
-        return f"{gu}는 서울 중간과 견주면 절도와 폭력 모두 {theft} 편이에요."
-    return f"{gu}는 서울 중간과 견주면 절도는 {theft} 편이고 폭력은 {violence} 편이에요."
+    theft, violence = ("적은 편" if r <= 0.85 else "많은 편" if r >= 1.15 else "중간쯤" for r in ratios)
+    better = [theft, violence].count("적은 편") - [theft, violence].count("많은 편")
+    why = f"{gu}는 절도와 폭력이 모두 {theft}이에요." if theft == violence else f"{gu}는 절도가 {theft}이고 폭력은 {violence}이에요."
+    meters = safety[0]["meters"]
+    if meters is None:
+        why += " 걸어갈 거리에 안심귀갓길은 없어요."
+    elif meters > 300:
+        why += " 안심귀갓길까지는 좀 걸어야 해요."
+    else:
+        why += f" {'대신 경찰이 정한 안심귀갓길이' if better < 0 else '경찰이 정한 안심귀갓길도'} {safety[0]['word']}."
+    if better > 0:
+        return {"name": "치안", "level": "good", "line": "서울에서 치안 걱정이 덜한 편이에요", "why": why}
+    if better < 0:
+        care = "밤길은" if violence == "많은 편" else "문단속은"
+        return {"name": "치안", "level": "bad", "line": f"{care} 조금 신경 쓰는 게 좋아요", "why": why}
+    return {"name": "치안", "level": "normal", "line": "치안은 서울에서 보통이에요", "why": why}
+
+
+def shops_point(places: list[Place]) -> Point:
+    near = {p["name"] for p in places if p["meters"] is not None and p["meters"] <= 300}
+    words: dict[str, list[str]] = {}
+    for place in places:
+        word = "근처에 없어요" if place["meters"] is None else "가까워요" if place["name"] in near else "좀 걸어요"
+        words.setdefault(word, []).append(place["name"])
+    why = " ".join(f"{', '.join(names)}{'는' if names[-1] == '마트·슈퍼' else '은'} {word}." for word, names in words.items())
+    if len(near) == len(places):
+        return {"name": "생활", "level": "good", "line": "필요한 가게가 다 걸어서 금방이에요", "why": why}
+    if {"편의점", "마트·슈퍼"} <= near:
+        return {"name": "생활", "level": "good", "line": "장 보기 편해요", "why": why}
+    if near:
+        return {"name": "생활", "level": "normal", "line": "가까운 가게가 많지는 않아요", "why": why}
+    return {"name": "생활", "level": "bad", "line": "가게까지 걸어야 해요", "why": why}
 
 
 def rents(conn: psycopg.Connection, area: str, size_m2: float | None, deposit: int | None) -> Rents:
@@ -154,11 +190,20 @@ def rents(conn: psycopg.Connection, area: str, size_m2: float | None, deposit: i
     return {"deposit": deposits, "size": size, "kinds": kinds}
 
 
-def rent_in_words(rent: int, kinds: list[Rent]) -> str:
-    """집 종류를 모르므로 빌라와 오피스텔 범위를 모두 벗어날 때만 낮다, 높다고 한다."""
-    if rent < min(k["low"] for k in kinds):
-        return "동네 비슷한 방보다 낮은 편"
-    return "동네 비슷한 방보다 높은 편" if rent > max(k["high"] for k in kinds) else "동네 비슷한 방과 비슷한 편"
+def rent_point(rent: int | None, kinds: list[Rent]) -> Point:
+    """집이 빌라인지 오피스텔인지 모르므로, 둘의 답이 다르면 나눠서 말한다."""
+    if rent is None:
+        market = ", ".join(f"{k['name']} {k['mid']}만 원" for k in kinds)
+        return {"name": "월세", "level": "normal", "line": f"보통 {market}쯤 하는 동네예요", "why": "넓이와 보증금이 비슷한 방의 월세예요."}
+    usual = ", ".join(f"{k['name']} {k['low']}~{k['high']}만 원" for k in kinds)
+    why = f"비슷한 방은 보통 {usual}이에요."
+    words = ["싼 편" if rent < k["low"] else "비싼 편" if rent > k["high"] else "시세만큼" for k in kinds]
+    if len(set(words)) > 1:
+        line = ", ".join(f"{k['name']}이면 {word}" for k, word in zip(kinds, words))
+        return {"name": "월세", "level": "normal", "line": f"{line}이에요", "why": why}
+    if words[0] == "시세만큼":
+        return {"name": "월세", "level": "normal", "line": "동네 시세만큼이에요", "why": why}
+    return {"name": "월세", "level": "good" if words[0] == "싼 편" else "bad", "line": f"동네 비슷한 방보다 {words[0]}이에요", "why": why}
 
 
 def view(conn: psycopg.Connection, area: str, floor: int | None) -> int | None:
@@ -173,10 +218,14 @@ def view(conn: psycopg.Connection, area: str, floor: int | None) -> int | None:
     return lower * 100 // total if total >= 30 else None
 
 
-def view_in_words(lower: int) -> str:
+def floor_point(lower: int) -> Point:
+    """창 방향을 모를 때만 쓴다. 알면 sun_point가 층까지 같이 본다."""
+    why = f"동네 건물의 {lower}%{'만' if lower <= 30 else '가'} 이 층보다 낮아요."
+    if lower <= 30:
+        return {"name": "층", "level": "normal", "line": "낮은 층이라 해가 앞 건물에 가릴 수 있어요", "why": why}
     if lower >= 70:
-        return "동네 건물 대부분보다 높아서 앞이 트여 있을 수 있음"
-    return "동네 건물 대부분보다 낮아서 앞 건물에 가려 해가 잘 안 들 수 있음" if lower <= 30 else "동네 건물과 비슷한 높이"
+        return {"name": "층", "level": "good", "line": "높은 층이라 앞이 트여 있을 수 있어요", "why": why}
+    return {"name": "층", "level": "normal", "line": "동네 건물과 비슷한 높이예요", "why": why}
 
 
 def sunlight(window_top: float | None, facing: Facing) -> list[Sun]:
@@ -202,9 +251,18 @@ def sunlight(window_top: float | None, facing: Facing) -> list[Sun]:
     return out
 
 
-def sun_in_words(sun: Sun) -> str:
+def sun_point(sun: Sun, facing: Facing, lower: int | None) -> Point:
+    """겨울 햇빛으로 판단한다. 여름 햇빛은 좋고 나쁨이 갈려서 표에만 둔다."""
+    floor = "" if lower is None or 30 < lower < 70 else " 동네에서 낮은 층이에요." if lower <= 30 else " 동네에서 높은 층이에요."
     if not sun["hours"]:
-        return "직사광이 거의 안 듦"
-    when = "오전에만 " if sun["spans"][-1][1] < SOLAR_NOON else "오후에만 " if sun["spans"][0][0] > SOLAR_NOON else ""
-    long = "오래" if sun["hours"] >= 6 else "반나절쯤" if sun["hours"] >= 4 else "잠깐"
-    return f"{when}{long} 듦" + (", 한낮에 방 안쪽까지 깊이 닿음" if (sun["depth"] or 0) >= 2 else "")
+        return {"name": "햇빛", "level": "bad", "line": "겨울에는 해가 거의 안 들어요", "why": f"{facing}향이라 직사광이 들어오지 않아요.{floor}"}
+    when = "오전에만" if sun["spans"][-1][1] < SOLAR_NOON else "오후에만" if sun["spans"][0][0] > SOLAR_NOON else "하루"
+    deep = " 한낮에는 방 안쪽까지 닿아요." if (sun["depth"] or 0) >= 2 else ""
+    why = f"{facing}향이라 앞이 트여 있으면 {when} {sun['hours']}시간쯤 들어요.{deep}{floor}"
+    if sun["hours"] < 3:
+        return {"name": "햇빛", "level": "bad", "line": "겨울에는 해가 잠깐만 들어요", "why": why}
+    if sun["hours"] < 6:
+        return {"name": "햇빛", "level": "normal", "line": f"겨울에는 해가 {'반나절쯤' if when == '하루' else when} 들어요", "why": why}
+    if lower is not None and lower <= 30:
+        return {"name": "햇빛", "level": "normal", "line": "방향은 좋지만 앞 건물에 가릴 수 있어요", "why": why}
+    return {"name": "햇빛", "level": "good", "line": "겨울에도 해가 오래 들어요", "why": why}
