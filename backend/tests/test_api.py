@@ -132,6 +132,10 @@ def test_direct_html_upload_and_demo_seed(client: TestClient):
     demo_detail = client.get(f"/api/projects/{seed.json()['project_id']}").json()
     assert demo_detail["status"] == "ready"
     assert demo_detail["asset_url"].endswith("/room_3d.html")
+    client.post("/api/demo/seed")  # 다시 눌러도 사진이 중복되지 않는다
+    demo = next(p for p in client.get("/api/projects").json() if p["id"] == seed.json()["project_id"])
+    assert demo["file_count"] == 7
+    assert client.get(demo["thumbnail_url"]).content.startswith(b"\xff\xd8")
 
 
 def test_frontend_serving(tmp_path: Path):

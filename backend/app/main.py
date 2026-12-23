@@ -11,7 +11,7 @@ from app.config import REPO_ROOT, settings
 from app.db import get_conn, get_db_path, get_storage_dir, init_db
 from app.routers import jobs, projects, uploads
 from app.schemas import HealthOut
-from app.workers.mock_worker import SAMPLE_DIMENSIONS, write_sample_viewer_html
+from app.workers.mock_worker import SAMPLE_DIMENSIONS, sample_photos, write_sample_viewer_html
 
 
 @asynccontextmanager
@@ -99,6 +99,21 @@ def seed_demo_project() -> dict:
             """,
             (demo_id, title, asset_url, SAMPLE_DIMENSIONS, now, now),
         )
+        if conn.execute("SELECT 1 FROM project_files WHERE project_id = ?", (demo_id,)).fetchone() is None:
+            photo_dir = get_storage_dir() / "projects" / demo_id / "photos"
+            photo_dir.mkdir(parents=True, exist_ok=True)
+            for i, jpg in enumerate(sample_photos(), 1):
+                name = f"sample_{i:02}.jpg"
+                (photo_dir / name).write_bytes(jpg)
+                conn.execute(
+                    """
+                    INSERT INTO project_files (
+                        project_id, file_kind, original_filename, stored_path, public_url,
+                        content_type, size_bytes, created_at
+                    ) VALUES (?, 'room_photo', ?, ?, ?, 'image/jpeg', ?, ?)
+                    """,
+                    (demo_id, name, str(photo_dir / name), f"/storage/projects/{demo_id}/photos/{name}", len(jpg), now),
+                )
 
     return {
         "seeded": True,
