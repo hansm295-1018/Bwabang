@@ -16,6 +16,14 @@ from app.schemas import (
 
 router = APIRouter(tags=["projects"])
 
+SAMPLE_PROJECT_ID = "rm_demo20m2"
+
+
+def reject_sample(project_id: str) -> None:
+    """모두가 함께 보는 샘플 방의 3D가 다른 방 결과로 덮이지 않게 한다."""
+    if project_id == SAMPLE_PROJECT_ID:
+        raise HTTPException(status_code=409, detail="샘플 방의 3D는 바꿀 수 없어요. '새 방 담기'로 방을 만들어 주세요.")
+
 
 def row_to_file_out(row) -> ProjectFileOut:
     return ProjectFileOut(
@@ -38,7 +46,8 @@ def row_to_job_out(row) -> JobOut:
         worker_mode=row["worker_mode"],
         status=row["status"],
         progress=row["progress"],
-        stage_message=row["stage_message"],
+        # GPU PC의 이전 클라이언트가 보내는 모델 이름은 화면에 내보내지 않는다
+        stage_message=row["stage_message"].replace("VGGT ", ""),
         remote_job_id=row["remote_job_id"],
         result_type=row["result_type"],
         asset_url=row["asset_url"],
@@ -171,6 +180,7 @@ async def upload_viewer_html_directly(
     dimensions_summary: str | None = Form(None),
 ) -> ProjectDetailOut:
     """Direct upload of a pre-generated room_3d.html (great for instant preview & demo backup)."""
+    reject_sample(project_id)
     with get_conn() as conn:
         exists = conn.execute("SELECT id FROM projects WHERE id = ?", (project_id,)).fetchone()
         if exists is None:

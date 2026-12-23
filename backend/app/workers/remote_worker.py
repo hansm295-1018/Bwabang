@@ -81,7 +81,7 @@ class RemoteHttpWorker(ReconstructionWorker):
                 return WorkerResult(
                     status="processing",
                     remote_job_id=body.get("remote_job_id") or body.get("job_id"),
-                    stage_message=body.get("message") or "외부 GPU 서버에서 VGGT 3D 복원 중...",
+                    stage_message=body.get("message") or "외부 GPU 서버에서 3D 복원 중...",
                 )
             asset_url = body.get("asset_url")
             asset_fmt = body.get("asset_format") or "html"

@@ -1,14 +1,17 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
+import mimetypes
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
-from app.config import settings
+from app.config import REPO_ROOT, settings
 from app.db import get_conn, get_db_path, get_storage_dir, init_db
 from app.routers import jobs, projects, uploads
 from app.schemas import HealthOut
-from app.workers.mock_worker import write_sample_viewer_html
+from app.workers.mock_worker import SAMPLE_DIMENSIONS, sample_photos, write_sample_viewer_html
 
 
 @asynccontextmanager
@@ -19,7 +22,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Bwabang (봐방) API",
-    description="사진·평면도 업로드 → VGGT 역방향 폴링 3D HTML 뷰어 생성 · 매물 비교 · 링크 공유 백엔드",
+    description="사진·평면도 업로드 → 3D HTML 뷰어 생성 · 매물 비교 · 링크 공유 백엔드",
     version="0.2.0",
     lifespan=lifespan,
 )
@@ -71,9 +74,9 @@ def health() -> HealthOut:
 def seed_demo_project() -> dict:
     """Create a ready-to-view 20m2 sample room with an embedded interactive room_3d.html."""
     now = datetime.now().isoformat(timespec="seconds")
-    demo_id = "rm_demo20m2"
+    demo_id = projects.SAMPLE_PROJECT_ID
     title = "샘플: 군자동 20㎡ 오픈형 원룸"
-    asset_url = write_sample_viewer_html(demo_id, title, 20.0)
+    asset_url = write_sample_viewer_html(demo_id)
 
     with get_conn() as conn:
         conn.execute(
@@ -84,7 +87,7 @@ def seed_demo_project() -> dict:
             ) VALUES (
                 ?, ?, '오픈형 원룸 (욕실 1개)', 20.0, '예시 매물 · 전용 20㎡ · 샘플 임베디드 3D 뷰어',
                 'photos_only', 'ready', 'viewer_html', ?, 'html',
-                '큰방 추정 약 3.6 × 3.9m · 천장 약 2.35m (샘플)', ?, ?
+                ?, ?, ?
             )
             ON CONFLICT(id) DO UPDATE SET
                 status = 'ready',
@@ -94,8 +97,23 @@ def seed_demo_project() -> dict:
                 dimensions_summary = excluded.dimensions_summary,
                 updated_at = excluded.updated_at
             """,
-            (demo_id, title, asset_url, now, now),
+            (demo_id, title, asset_url, SAMPLE_DIMENSIONS, now, now),
         )
+        if conn.execute("SELECT 1 FROM project_files WHERE project_id = ?", (demo_id,)).fetchone() is None:
+            photo_dir = get_storage_dir() / "projects" / demo_id / "photos"
+            photo_dir.mkdir(parents=True, exist_ok=True)
+            for i, jpg in enumerate(sample_photos(), 1):
+                name = f"sample_{i:02}.jpg"
+                (photo_dir / name).write_bytes(jpg)
+                conn.execute(
+                    """
+                    INSERT INTO project_files (
+                        project_id, file_kind, original_filename, stored_path, public_url,
+                        content_type, size_bytes, created_at
+                    ) VALUES (?, 'room_photo', ?, ?, ?, 'image/jpeg', ?, ?)
+                    """,
+                    (demo_id, name, str(photo_dir / name), f"/storage/projects/{demo_id}/photos/{name}", len(jpg), now),
+                )
 
     return {
         "seeded": True,
@@ -103,3 +121,22 @@ def seed_demo_project() -> dict:
         "share_path": f"/rooms/{demo_id}",
         "asset_url": asset_url,
     }
+
+
+def mount_frontend(target: FastAPI, dist: Path) -> None:
+    """Serve the built React app; register last so API routes win."""
+    # Windows 레지스트리가 .js를 text/plain으로 알려 주면 브라우저가 모듈 실행을 막는다
+    mimetypes.add_type("text/javascript", ".js")
+    target.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+    root_files = {f.name for f in dist.iterdir() if f.is_file()}
+
+    @target.get("/{path:path}", include_in_schema=False)
+    def serve_spa(path: str) -> FileResponse:
+        if path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        return FileResponse(dist / (path if path in root_files else "index.html"))
+
+
+FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
+if FRONTEND_DIST.is_dir():
+    mount_frontend(app, FRONTEND_DIST)

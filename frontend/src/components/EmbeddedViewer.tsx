@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ProjectDetailOut } from '../types/api';
+import { useWalkKeys } from '../useWalkKeys';
 
 type IconName = 'cube' | 'photo' | 'share' | 'expand' | 'orbit' | 'top' | 'walk' | 'arrow' | 'grid';
 export function SpaceIcon({ name }: { name: IconName }) {
@@ -18,15 +19,56 @@ export function SpaceIcon({ name }: { name: IconName }) {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={paths[name]} stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
-export function prepareRoomFrame(frame: HTMLIFrameElement | null): boolean {
+type ViewMode = 'orbit' | 'top' | 'walk';
+const VIEW_MODES: ViewMode[] = ['orbit', 'top', 'walk'];
+
+/** 예전 뷰어는 #b-orbit, 지금 샘플과 GPU PC 결과물은 [data-m=orbit] 버튼을 쓴다. */
+function viewButton(frame: HTMLIFrameElement | null, mode: ViewMode) {
+  const doc = frame?.contentDocument;
+  return doc?.getElementById(`b-${mode}`) ?? doc?.querySelector<HTMLElement>(`#modes [data-m="${mode}"]`) ?? null;
+}
+
+/** 뷰어를 새 화면에 맞추고, 뷰어 안에서 보기 방식이 바뀌면 onView로 알린다. */
+export function prepareRoomFrame(frame: HTMLIFrameElement | null, onView: (mode: ViewMode) => void): boolean {
   try {
     const doc = frame?.contentDocument;
-    const supported = ['b-orbit', 'b-top', 'b-walk', 'b-grid'].every((id) => doc?.getElementById(id)?.tagName === 'BUTTON');
+    const supported = VIEW_MODES.every((mode) => viewButton(frame, mode));
     if (supported && doc?.title === 'Bwabang 샘플 3D 방' && !doc.getElementById('bwabang-viewer-shell')) {
       const style = doc.createElement('style');
       style.id = 'bwabang-viewer-shell';
       style.textContent = '#info,#bar{display:none!important}body{background:#eceee7!important}canvas{filter:saturate(.5)}';
       doc.head.appendChild(style);
+    }
+    const modes = doc?.getElementById('modes');
+    if (supported && doc && modes && !doc.getElementById('bwabang-viewer-shell')) {
+      const style = doc.createElement('style');
+      style.id = 'bwabang-viewer-shell';
+      style.textContent = `#modes,.grp:has(#eh),.info p:nth-of-type(n+2){display:none!important}
+        .info,.sel{top:60px!important}.info b{font-size:14px}.info p{font-size:12px}
+        .bar{bottom:96px!important;gap:6px;font-size:12px}.bar button{padding:4px 9px}
+        button[aria-pressed=true]{background:#eceafb!important;color:#5a54bc!important}
+        @media(max-width:600px){.info,#shots span{display:none}#shots{max-width:100%;overflow-x:auto}}`;
+      doc.head.appendChild(style);
+      new MutationObserver(() => {
+        const current = VIEW_MODES.find((mode) => viewButton(frame, mode)?.getAttribute('aria-pressed') === 'true');
+        if (current) onView(current);
+      }).observe(modes, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
+      // GPU PC 결과물에는 높이 입력칸이 없어 SET_USER_HEIGHT를 받아 줄 코드를 넣는다. Wk·dirty는 뷰어 안의 스크립트에서만 닿는다.
+      if (!doc.getElementById('eh')) {
+        const script = doc.createElement('script');
+        script.textContent = `{
+          let height = 0;
+          const apply = () => { if (height && typeof Wk !== 'undefined' && Wk.e[2] !== height) { Wk.e[2] = height; dirty = true; } };
+          addEventListener('message', (e) => { if (e.data?.type === 'SET_USER_HEIGHT') { height = e.data.eyeHeightM; apply(); } });
+          addEventListener('pointermove', apply); // 사진 위치에서 끌면 뷰어가 높이를 1.55로 되돌린다
+        }`;
+        doc.head.appendChild(script);
+      }
+      // GPU PC 결과물은 걷기를 켜야만 WASD가 먹으므로, 키를 누르면 걷기를 대신 켠다.
+      doc.defaultView?.addEventListener('keydown', (e) => {
+        const walk = viewButton(frame, 'walk');
+        if (/^Key[WASD]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey && walk?.getAttribute('aria-pressed') !== 'true') walk?.click();
+      });
     }
     return supported;
   } catch { return false; }
@@ -39,12 +81,13 @@ export function sendRoomHeight(frame: HTMLIFrameElement | null, heightCm: number
     try {
       const input = frame.contentDocument?.getElementById('eh') as HTMLInputElement | null;
       if (input) { input.value = String(Math.round(eyeHeightM * 100)); input.dispatchEvent(new Event('change', { bubbles: true })); }
+      else frame.contentDocument?.querySelector<HTMLElement>('#modes [data-m="walk"]')?.click();
     } catch { /* The viewer still receives the height message. */ }
   }
 }
 
-export function setRoomView(frame: HTMLIFrameElement | null, mode: 'orbit' | 'top' | 'walk') {
-  try { frame?.contentDocument?.getElementById(`b-${mode}`)?.click(); } catch { /* Keep the viewer's native controls available. */ }
+export function setRoomView(frame: HTMLIFrameElement | null, mode: ViewMode) {
+  try { viewButton(frame, mode)?.click(); } catch { /* Keep the viewer's native controls available. */ }
 }
 
 export function SceneDrafting({ label = 'SPATIAL STUDY' }: { label?: string }) {
@@ -52,9 +95,9 @@ export function SceneDrafting({ label = 'SPATIAL STUDY' }: { label?: string }) {
 }
 
 interface EmbeddedViewerProps { project: ProjectDetailOut; onGoUpload: () => void; }
-type ViewMode = 'orbit' | 'top' | 'walk';
 
 export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerProps) {
+  useWalkKeys();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const lightboxRef = useRef<HTMLDialogElement>(null);
@@ -63,6 +106,7 @@ export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerPr
   const [viewMode, setViewMode] = useState<ViewMode>('orbit');
   const [hasViewControls, setHasViewControls] = useState(false);
   const [hasFovControl, setHasFovControl] = useState(false);
+  const [hasGridControl, setHasGridControl] = useState(false);
   const [wideView, setWideView] = useState(false);
   const [gridVisible, setGridVisible] = useState(true);
   const [frameLoaded, setFrameLoaded] = useState(false);
@@ -99,13 +143,14 @@ export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerPr
     setFrameLoaded(true); setViewerError(null); pushHeight(hasInteracted.current);
     try {
       const doc = frameRef.current?.contentDocument;
-      setHasViewControls(prepareRoomFrame(frameRef.current));
+      setHasViewControls(prepareRoomFrame(frameRef.current, setViewMode));
+      setHasGridControl(Boolean(doc?.getElementById('b-grid')));
       setHasFovControl(Boolean(doc?.getElementById('b-fov')));
-    } catch { setHasViewControls(false); setHasFovControl(false); }
+    } catch { setHasViewControls(false); setHasFovControl(false); setHasGridControl(false); }
   }
   function activateView(mode: ViewMode) {
     try {
-      const button = frameRef.current?.contentDocument?.getElementById(`b-${mode}`);
+      const button = viewButton(frameRef.current, mode);
       if (!button) return;
       button.click(); setViewMode(mode); setViewerError(null);
     } catch { setViewerError('보기 방식을 바꾸지 못했어요. 뷰어 안의 조작 메뉴를 이용해 주세요.'); }
@@ -155,7 +200,7 @@ export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerPr
       <div className="space-dashboard-footer"><p><i />{isSample ? '샘플 3D 공간 · 실제 방 복원 결과가 아닙니다.' : '사진으로 재구성한 참고용 공간입니다. 실제 치수와 다를 수 있어요.'}</p><span className="micro-label">LOOK CLOSER. FEEL THE SPACE.</span></div>
     </section>
     {viewerError && <div className="space-inline-error" role="alert">{viewerError}</div>}
-    <div className="space-action-strip"><Link to={`/compare?a=${project.id}`}><SpaceIcon name="cube" /><span>다른 방과 나란히 비교</span><span>↗</span></Link><button onClick={onGoUpload}><SpaceIcon name="photo" /><span>사진 관리 · 공간 다시 만들기</span><span>↗</span></button>{hasViewControls && <button onClick={toggleGrid} aria-pressed={gridVisible}><SpaceIcon name="grid" /><span>1m 격자 {gridVisible ? '켜짐' : '꺼짐'}</span><i className={gridVisible ? 'is-ready' : ''} /></button>}<a href={project.asset_url} target="_blank" rel="noreferrer"><SpaceIcon name="expand" /><span>새 탭에서 크게 보기</span><span>↗</span></a></div>
+    <div className="space-action-strip"><Link to={`/compare?a=${project.id}`}><SpaceIcon name="cube" /><span>다른 방과 나란히 비교</span><span>↗</span></Link><button onClick={onGoUpload}><SpaceIcon name="photo" /><span>사진 관리 · 공간 다시 만들기</span><span>↗</span></button>{hasGridControl && <button onClick={toggleGrid} aria-pressed={gridVisible}><SpaceIcon name="grid" /><span>1m 격자 {gridVisible ? '켜짐' : '꺼짐'}</span><i className={gridVisible ? 'is-ready' : ''} /></button>}<a href={project.asset_url} target="_blank" rel="noreferrer"><SpaceIcon name="expand" /><span>새 탭에서 크게 보기</span><span>↗</span></a></div>
     {(sources.length > 0 || project.memo) && <section className="space-source-section" id="room-originals"><div className="space-source-heading"><div><p className="micro-label">BACK TO THE DETAILS</p><h2>사진으로 한 번 더.</h2></div><span>{photos.length}장의 방 사진{floorplans.length > 0 ? ` · ${floorplans.length}장의 평면도` : ''}</span></div><div className="space-source-grid">{sources.map((file, index) => <button key={file.id} className="space-source-photo" onClick={() => setPhotoIndex(index)} aria-label={`${file.file_kind === 'floorplan' ? '평면도' : '방 사진'} ${index + 1} 크게 보기`}><div><img src={file.public_url} alt={file.original_filename} loading="lazy" /><SpaceIcon name="expand" /></div><span><b>{String(index + 1).padStart(2, '0')}</b>{file.file_kind === 'floorplan' ? '평면도' : '방 사진'}<span>↗</span></span></button>)}</div>{project.memo && <p className="space-project-memo"><span className="micro-label">A NOTE TO REMEMBER</span>{project.memo}</p>}</section>}
     <dialog ref={lightboxRef} className="space-lightbox" onClose={() => setPhotoIndex(null)} onClick={(event) => { if (event.target === event.currentTarget) lightboxRef.current?.close(); }} onKeyDown={(event) => { if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); movePhoto(event.key === 'ArrowRight' ? 1 : -1); } }} aria-label="원본 사진 크게 보기">
       {photoIndex !== null && sources[photoIndex] && <div className="lightbox-content"><div className="lightbox-header"><span className="micro-label">THE ORIGINAL · {String(photoIndex + 1).padStart(2, '0')} / {String(sources.length).padStart(2, '0')}</span><button aria-label="원본 사진 닫기" onClick={() => lightboxRef.current?.close()}>×</button></div><img src={sources[photoIndex].public_url} alt={sources[photoIndex].original_filename} /><div className="lightbox-footer"><button aria-label="이전 원본 사진" onClick={() => movePhoto(-1)} disabled={sources.length < 2}>← 이전</button><span>{sources[photoIndex].file_kind === 'floorplan' ? '평면도' : '방 사진'}</span><button aria-label="다음 원본 사진" onClick={() => movePhoto(1)} disabled={sources.length < 2}>다음 →</button></div></div>}

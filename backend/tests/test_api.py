@@ -1,13 +1,16 @@
 from pathlib import Path
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.db import init_db, set_test_overrides
-from app.main import app
+from app.config import settings
+from app.db import get_conn, init_db, set_test_overrides
+from app.main import app, mount_frontend
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
+def client(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "worker_mode", "mock")  # 개발자 .env 값과 무관하게 돌린다
     db_file = tmp_path / "test_bwabang.db"
     storage_dir = tmp_path / "storage"
     set_test_overrides(db_file, storage_dir)
@@ -55,7 +58,7 @@ def test_mock_room_html_lifecycle(client: TestClient):
     html_res = client.get(detail["asset_url"])
     assert html_res.status_code == 200
     assert "text/html" in html_res.headers["content-type"]
-    assert "군자동 20㎡ 오픈형 원룸" in html_res.text
+    assert "<title>사진으로 만든 3D 방</title>" in html_res.text
 
 
 def test_reverse_polling_vggt_html_flow(client: TestClient, monkeypatch):
@@ -129,3 +132,38 @@ def test_direct_html_upload_and_demo_seed(client: TestClient):
     demo_detail = client.get(f"/api/projects/{seed.json()['project_id']}").json()
     assert demo_detail["status"] == "ready"
     assert demo_detail["asset_url"].endswith("/room_3d.html")
+    client.post("/api/demo/seed")  # 다시 눌러도 사진이 중복되지 않는다
+    demo = next(p for p in client.get("/api/projects").json() if p["id"] == seed.json()["project_id"])
+    assert demo["file_count"] == 7
+    assert client.get(demo["thumbnail_url"]).content.startswith(b"\xff\xd8")
+
+    # 샘플 3D는 버튼·HTML 업로드·예전 작업의 결과 전송 어느 쪽으로도 덮이지 않는다
+    before = client.get(demo_detail["asset_url"]).text
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO reconstruction_jobs (id, project_id, worker_mode, status, progress, stage_message, created_at, updated_at)"
+            " VALUES ('job_old', ?, 'pull_queue', 'done', 100, '', '', '')",
+            (demo["id"],),
+        )
+    html = ("room_3d.html", b"<html>other room</html>", "text/html")
+    assert client.post(f"/api/projects/{demo['id']}/reconstruct").status_code == 409
+    assert client.post(f"/api/projects/{demo['id']}/result-html", files={"html_file": html}).status_code == 409
+    key = {"Authorization": f"Bearer {settings.ai_worker_api_key}"}
+    assert client.post("/api/jobs/job_old/callback", files={"model_file": html}, headers=key).status_code == 409
+    assert client.get(demo_detail["asset_url"]).text == before
+
+
+def test_frontend_serving(tmp_path: Path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "app.js").write_text("js")
+    (tmp_path / "index.html").write_text("spa")
+    (tmp_path / "logo.png").write_text("logo")
+    spa = FastAPI()
+    mount_frontend(spa, tmp_path)
+    c = TestClient(spa)
+    assert c.get("/").text == "spa"
+    assert c.get("/rooms/rm_x").text == "spa"
+    assert c.get("/logo.png").text == "logo"
+    assert c.get("/assets/app.js").text == "js"
+    assert "javascript" in c.get("/assets/app.js").headers["content-type"]
+    assert c.get("/api/nope").status_code == 404

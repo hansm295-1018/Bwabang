@@ -6,7 +6,7 @@ import type { HealthOut, ProjectSummaryOut } from '../types/api';
 import RoomArchive, { Arrow, RoomImage, ROOM_STATUS } from '../components/RoomArchive';
 import '../archive.css';
 
-const ROOM_TYPES = ['오픈형 원룸', '분리형 원룸', '투룸', 'LH·SH 행복주택', '오피스텔'];
+const ROOM_TYPES = ['오픈형 원룸', '분리형 원룸', '투룸', '행복주택', '오피스텔'];
 
 export default function HomePage() {
   const navigate = useNavigate();

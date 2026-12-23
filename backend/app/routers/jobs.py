@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Header, HTTPExceptio
 
 from app.config import settings
 from app.db import get_conn, get_storage_dir
-from app.routers.projects import row_to_job_out
+from app.routers.projects import reject_sample, row_to_job_out
 from app.schemas import (
     ClaimJobRequest,
     ClaimJobResponse,
@@ -139,6 +139,7 @@ async def _execute_job(job_id: str, project_id: str) -> None:
 
 @router.post("/api/projects/{project_id}/reconstruct", response_model=JobOut, status_code=202)
 def start_reconstruction(project_id: str, background_tasks: BackgroundTasks) -> JobOut:
+    reject_sample(project_id)
     now = datetime.now().isoformat(timespec="seconds")
     job_id = f"job_{uuid.uuid4().hex[:10]}"
 
@@ -156,7 +157,7 @@ def start_reconstruction(project_id: str, background_tasks: BackgroundTasks) -> 
 
         active_mode = _resolve_active_worker_mode()
         init_msg = (
-            "GPU PC(VGGT 워커)가 작업을 수령하기를 기다리는 중..."
+            "GPU PC가 작업을 수령하기를 기다리는 중..."
             if active_mode == "pull_queue"
             else "작업 대기열에 등록되었습니다."
         )
@@ -268,7 +269,7 @@ async def worker_push_callback(
     job_id: str,
     status: str = Form("done"),
     progress: int = Form(100),
-    stage_message: str = Form("VGGT 3D 방(room_3d.html) 생성 완료"),
+    stage_message: str = Form("3D 방 생성 완료"),
     dimensions_summary: str | None = Form(None),
     error_message: str | None = Form(None),
     model_file: UploadFile | None = File(None),
@@ -281,6 +282,7 @@ async def worker_push_callback(
         if job_row is None:
             raise HTTPException(status_code=404, detail="작업을 찾을 수 없습니다.")
         project_id = job_row["project_id"]
+    reject_sample(project_id)
 
     now = datetime.now().isoformat(timespec="seconds")
 
