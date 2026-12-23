@@ -276,7 +276,15 @@
 @media (max-width: 600px) { .new-room .info-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .new-room .info-form label:first-of-type, .archive-page .new-room .info-find { grid-column: 1 / -1; }
   .archive-page .info-open { right: 12px; bottom: 12px; width: 60px; height: 60px; } .info-open img { width: 38px; height: 38px; } .info-panel { inset: auto 16px 84px auto; max-height: calc(100dvh - 100px); padding: 0 20px 20px; } .info-tools { margin-inline: -20px; padding-left: 20px; } .archive-page .info-size { display: none; } }
 /* 넓은 화면에서는 정보 창이 3D를 가리지 않게 본문을 옆으로 비켜 둔다 */
-@media (min-width: 1100px) { .project-page:has(.info-panel:popover-open) .project-main { padding-right: calc(448px - max(4.2vw, (100vw - 1500px) / 2)); } }
+@media (min-width: 1100px) {
+  .project-page:has(.info-panel:popover-open) .project-main { padding-right: calc(448px - max(4.2vw, (100vw - 1500px) / 2)); }
+  /* 로고 버튼은 PC에서만 크게. 좁은 화면에서는 3D 아래쪽 메뉴를 가린다 */
+  .archive-page .info-open { right: 12px; bottom: 12px; width: 144px; height: 144px; }
+  .info-open img { width: 92px; height: 92px; }
+  .info-panel { bottom: 168px; max-height: min(680px, calc(100dvh - 192px)); }
+  .info-panel.is-wide { max-height: calc(100dvh - 192px); }
+  .project-page:has(.info-open) .archive-footer { padding-right: 120px; }
+}
 /* 첫 화면 인트로: 문구가 페이드 인되고, 스크롤하면 아래 정보가 올라온다. */
 .intro-hero { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding-bottom: 16vh; padding-bottom: 16svh; }
 .intro-hero-copy { opacity: calc(1 - var(--leave, 0)); translate: 0 calc(var(--leave, 0) * -90px); }
