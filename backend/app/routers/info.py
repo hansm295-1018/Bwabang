@@ -173,6 +173,14 @@ def room_out(row: dict, items: list[dict] | None) -> RoomInfoOut:
     )
 
 
+def refresh_summary(room_id: str) -> None:
+    """3D가 완성되면 창 크기로 햇빛 깊이를 알 수 있어서 글을 다시 쓴다."""
+    row, items = next(((r, i) for r, i in all_rooms() if r["id"] == room_id), (None, None))
+    if row and row["facing"] and (summary := summarize(row, items)):
+        with get_conn() as conn:
+            conn.execute("UPDATE room_info SET summary = ? WHERE project_id = ?", (summary, room_id))
+
+
 @router.get("", response_model=list[RoomInfoOut])
 def list_info() -> list[RoomInfoOut]:
     return [room_out(row, items) for row, items in all_rooms()]

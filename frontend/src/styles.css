@@ -163,8 +163,6 @@ button.danger {
   color: #fca5a5;
 }
 
-input[type='text'],
-input[type='number'],
 select {
   background: #0d121c;
   border: 1px solid var(--border);

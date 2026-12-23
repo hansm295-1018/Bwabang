@@ -19,6 +19,7 @@ export default function ProjectPage() {
   const [project, setProject] = useState<ProjectDetailOut | null>(null);
   const [activeJob, setActiveJob] = useState<JobOut | null>(null);
   const [tab, setTab] = useState<ViewTab>('upload');
+  const [infoOpens, setInfoOpens] = useState(0);
   const initializedTab = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +93,7 @@ export default function ProjectPage() {
     </main>
     {project && <>
       <button className="info-open" popoverTarget="room-info" aria-label="방 정보" title="방 정보"><img src="/bwabang-logo.png" alt="" width="34" height="34" /></button>
-      <aside id="room-info" className="info-panel" popover="auto" aria-label="방 정보"><RoomInfo key={project.id} roomId={project.id} /></aside>
+      <aside id="room-info" className="info-panel" popover="auto" aria-label="방 정보" onToggle={(event) => { if (event.newState === 'open') setInfoOpens((count) => count + 1); }}><RoomInfo key={project.id} roomId={project.id} opens={infoOpens} /></aside>
     </>}
     <footer className="archive-footer"><span>SMALL ROOMS. BIG POSSIBILITIES.</span><Link to="/">다른 공간도 둘러볼까요? ↗</Link><span>봐방 © {new Date().getFullYear()}</span></footer>
     <span className="sr-only" role="status" aria-live="polite">{copied ? '공간 링크를 복사했습니다.' : ''}</span>

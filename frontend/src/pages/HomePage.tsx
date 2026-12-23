@@ -1,5 +1,5 @@
 import BrandLogo from '../components/BrandLogo';
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { HealthOut, ProjectSummaryOut } from '../types/api';
@@ -9,22 +9,13 @@ import IntroHero from '../components/IntroHero';
 import HomeShowcase from '../components/HomeShowcase';
 import '../archive.css';
 
-const ROOM_TYPES = ['오픈형 원룸', '분리형 원룸', '투룸', '행복주택', '오피스텔'];
-
 export default function HomePage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [health, setHealth] = useState<HealthOut | null>(null);
   const [projects, setProjects] = useState<ProjectSummaryOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [roomType, setRoomType] = useState(ROOM_TYPES[0]);
-  const [areaM2, setAreaM2] = useState('20');
-  const [memo, setMemo] = useState('');
-  const [creating, setCreating] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [sampleError, setSampleError] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -60,19 +51,7 @@ export default function HomePage() {
   function toggleCompare(id: string) {
     setCompareIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev.slice(-1), id]);
   }
-  function openCreate() { setFormError(null); dialogRef.current?.showModal(); }
-  async function handleCreate(event: FormEvent) {
-    event.preventDefault();
-    if (!title.trim()) { setFormError('방 이름을 입력해 주세요.'); return; }
-    const area = areaM2.trim() ? Number(areaM2) : null;
-    if (area !== null && (!Number.isFinite(area) || area <= 0)) { setFormError('전용면적은 0보다 큰 숫자로 입력해 주세요.'); return; }
-    setCreating(true); setFormError(null);
-    try {
-      const project = await api.createProject({ title: title.trim(), room_type: roomType, area_m2: area, memo: memo.trim() });
-      dialogRef.current?.close(); navigate(`/rooms/${project.id}`);
-    } catch (err) { setFormError(err instanceof Error ? err.message : '방을 등록하지 못했어요.'); }
-    finally { setCreating(false); }
-  }
+  const openCreate = () => navigate('/rooms/new');
   async function handleSeedDemo() {
     setSampleError(null); setSeeding(true);
     try { const result = await api.seedDemo(); navigate(result.share_path); }
@@ -117,16 +96,5 @@ export default function HomePage() {
     </main>
     <footer className="archive-footer"><span>SMALL ROOMS. BIG POSSIBILITIES.</span><p><i className={health ? 'is-ready' : ''} />{loading ? '보관함 연결 중' : health ? '나의 공간이 연결되어 있어요' : '연결을 확인해 주세요'}<button onClick={() => void loadAll()} disabled={loading}>새로고침 ↗</button></p><span>봐방 © {new Date().getFullYear()}</span></footer>
     {compareIds.length > 0 && <aside className="archive-compare-dock" aria-label="선택한 방 비교"><div><span className="micro-label">SIDE BY SIDE</span><p>{compareIds.length}개 방을 골랐어요<span>{compareIds.length < 2 ? '비교할 방을 하나 더 선택해 주세요.' : '두 공간을 나란히 둘러볼 준비가 됐어요.'}</span></p><div className="dock-room-names">{compareIds.map((id, index) => <span key={id}>{index === 0 ? 'A' : 'B'} · {projects.find((room) => room.id === id)?.title}</span>)}</div></div><button onClick={() => setCompareIds([])} className="dock-cancel">선택 해제</button><button className="archive-primary" disabled={compareIds.length !== 2} onClick={() => navigate(`/compare?a=${compareIds[0]}&b=${compareIds[1]}`)}>나란히 비교하기<Arrow /></button></aside>}
-    <dialog ref={dialogRef} className="archive-dialog" onCancel={(event) => { if (creating) event.preventDefault(); }}>
-      <div className="dialog-heading"><span className="micro-label">ADD TO YOUR ARCHIVE</span><button aria-label="새 방 등록 닫기" onClick={() => dialogRef.current?.close()} disabled={creating}>×</button></div>
-      <h2>다음 공간을 담아볼까요?</h2><p>방 이름과 전용면적을 적고, 사진을 올려주세요.</p>
-      <form onSubmit={handleCreate}>
-        <label>방 이름<input autoFocus type="text" placeholder="예: 군자역 햇살 좋은 원룸" value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={200} /></label>
-        <div className="dialog-form-row"><label>방 유형<select value={roomType} onChange={(event) => setRoomType(event.target.value)}>{ROOM_TYPES.map((type) => <option key={type}>{type}</option>)}</select></label><label>전용면적 (m²)<input type="number" min="0.01" step="0.01" placeholder="예: 19.83" value={areaM2} onChange={(event) => setAreaM2(event.target.value)} /></label></div>
-        <label>기억할 것들 <span>선택</span><textarea placeholder="보증금과 월세, 역에서의 거리, 마음에 든 점…" rows={3} value={memo} onChange={(event) => setMemo(event.target.value)} /></label>
-        {formError && <div className="archive-form-error" role="alert">{formError}</div>}
-        <button type="submit" className="archive-primary" disabled={creating}>{creating ? '보관함에 담는 중…' : '방 담고 사진 올리기'}<Arrow /></button>
-      </form>
-    </dialog>
   </div>;
 }

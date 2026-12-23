@@ -74,7 +74,7 @@ export default function IntroHero({ roomCount, onCreate }: Props) {
       // 트랙패드 관성이 이어지는 동안에는 더 밀려 내려가지 않게 막는다.
       if (gliding || (momentum && continued)) { event.preventDefault(); return; }
       momentum = false;
-      if (event.defaultPrevented || event.ctrlKey || document.querySelector('dialog[open]')) return;
+      if (event.defaultPrevented || event.ctrlKey) return;
       const top = destination(event.deltaY);
       if (top === null) return;
       event.preventDefault();
@@ -84,7 +84,7 @@ export default function IntroHero({ roomCount, onCreate }: Props) {
     const onTouchStart = (event: TouchEvent) => { touchY = event.touches.length === 1 ? event.touches[0].clientY : null; };
     const onTouchMove = (event: TouchEvent) => {
       if (gliding) { event.preventDefault(); return; }
-      if (touchY === null || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (touchY === null || event.defaultPrevented) return;
       const delta = touchY - event.touches[0].clientY;
       const top = destination(delta);
       if (top === null) return;

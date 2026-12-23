@@ -65,9 +65,11 @@ def test_mock_room_html_lifecycle(client: TestClient):
 
 def test_reverse_polling_vggt_html_flow(client: TestClient, monkeypatch):
     from app.config import settings
-    from app.routers.jobs import reset_worker_heartbeat
+    from app.routers import jobs
 
-    reset_worker_heartbeat()
+    jobs.reset_worker_heartbeat()
+    refreshed: list[str] = []
+    monkeypatch.setattr(jobs, "refresh_summary", refreshed.append)
     monkeypatch.setattr(settings, "worker_mode", "pull_queue")
     monkeypatch.setattr(settings, "ai_worker_api_key", "bwabang-secret")
 
@@ -111,6 +113,7 @@ def test_reverse_polling_vggt_html_flow(client: TestClient, monkeypatch):
     )
     assert cb.status_code == 200
     assert cb.json()["result_type"] == "viewer_html"
+    assert refreshed == [pid]
 
     detail = client.get(f"/api/projects/{pid}").json()
     assert detail["status"] == "ready"
@@ -255,6 +258,16 @@ def test_room_info(client: TestClient, monkeypatch):
     bare = client.put(f"/api/room-info/{photos}", json={"address": "강남구 봉은사로48길 44", "facing": "남"}).json()
     assert bare["area"] == "강남구 역삼동" and (bare["sun"][0]["hours"], bare["sun"][0]["depth"]) == (7, None)
     assert "겨울 햇빛(남향): 오래 듦\n" in calls[-1]
+
+    # 정보를 먼저 넣고 3D가 나중에 완성되면, 따로 누르지 않아도 햇빛 깊이까지 넣어 글을 다시 쓴다
+    texts[:] = ["해가 깊이 들어요."] * 2
+    client.post(f"/api/projects/{photos}/files", data={"file_kind": "room_photo"}, files=[("files", ("a.jpg", b"JPEG", "image/jpeg"))])
+    assert client.post(f"/api/projects/{photos}/reconstruct").status_code == 202
+    bare = next(r for r in client.get("/api/room-info").json() if r["id"] == photos)
+    assert "한낮에" in calls[-1] and "해가 깊이 들어요." in bare["summary"] and bare["sun"][0]["depth"]
+    texts[:] = ["해가 창가에만 들어요."] * 2
+    client.post(f"/api/projects/{photos}/result-html", files={"html_file": ("r.html", html.encode(), "text/html")})
+    assert "해가 창가에만 들어요." in next(r for r in client.get("/api/room-info").json() if r["id"] == photos)["summary"]
 
     # 하루 한도를 넘으면 모델을 부르지 않고 코드가 쓴 문장만 보여 준다
     used = len(calls)

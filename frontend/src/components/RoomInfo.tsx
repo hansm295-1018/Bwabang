@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import { Dispatch, FormEvent, ReactNode, SetStateAction, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { RoomInfoOut, RoomPlace } from '../types/api';
 
@@ -53,52 +53,68 @@ function RentTable({ rents, rent }: Pick<RoomInfoOut, 'rents' | 'rent'>) {
   </InfoTable>;
 }
 
-/** 이 방의 종합 글과 월세·편의시설·치안·일조량·전망 표를 보여 준다. */
-export default function RoomInfo({ roomId }: { roomId: string }) {
-  const [room, setRoom] = useState<RoomInfoOut | null>(null);
-  const [address, setAddress] = useState('');
-  const [facing, setFacing] = useState('');
-  const [floor, setFloor] = useState('');
-  const [deposit, setDeposit] = useState('');
-  const [rent, setRent] = useState('');
-  const [editing, setEditing] = useState(false);
+export type InfoForm = { address: string; facing: string; floor: string; deposit: string; rent: string };
+export const EMPTY_INFO: InfoForm = { address: '', facing: '', floor: '', deposit: '', rent: '' };
+export const toInfo = (form: InfoForm) => ({ address: form.address.trim(), facing: form.facing || null, floor: Number(form.floor) || null, deposit: form.deposit ? Number(form.deposit) : null, rent: Number(form.rent) || null });
+
+/** 주소·층수·창 방향·보증금·월세 칸. 방 정보 창과 새 방 담기 화면이 같이 쓴다. */
+export function InfoFields({ form, onChange, hint, query, busy, onError }: { form: InfoForm; onChange: Dispatch<SetStateAction<InfoForm>>; hint: string; query: string; busy: boolean; onError: (message: string | null) => void }) {
   const [finding, setFinding] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const finderRef = useRef<HTMLDivElement>(null);
-  const headRef = useRef<HTMLElement>(null);
-
-  function show(item: RoomInfoOut) { setRoom(item); setFacing(item.facing ?? ''); setFloor(String(item.floor ?? '')); setDeposit(String(item.deposit ?? '')); setRent(String(item.rent ?? '')); setAddress(''); setError(null); setFinding(false); setEditing(!item.area && !item.facing); }
-
-  useEffect(() => {
-    const fail = () => setError('방 정보를 불러오지 못했어요. 새로고침해 주세요.');
-    api.listRoomInfo().then((list) => { const item = list.find(({ id }) => id === roomId); if (item) show(item); else fail(); }, fail);
-  }, [roomId]);
+  const set = (part: Partial<InfoForm>) => onChange((prev) => ({ ...prev, ...part }));
 
   async function find() {
     if (finding) { setFinding(false); return; }
-    setError(null); setFinding(true);
+    onError(null); setFinding(true);
     try {
       const Postcode = await loadPostcode();
       if (!finderRef.current) return;
       finderRef.current.replaceChildren();
-      new Postcode({ width: '100%', height: '100%', oncomplete: (data) => { setAddress(data.roadAddress || data.autoRoadAddress); setFinding(false); } }).embed(finderRef.current, { q: /[동가로길]\s*[\d-]+$/.test(room?.title ?? '') ? room?.title : undefined });
-    } catch (err) { setFinding(false); setError(err instanceof Error ? err.message : '주소 찾기를 열지 못했어요.'); }
+      new Postcode({ width: '100%', height: '100%', oncomplete: (data) => { set({ address: data.roadAddress || data.autoRoadAddress }); setFinding(false); } }).embed(finderRef.current, { q: /[동가로길]\s*[\d-]+$/.test(query) ? query : undefined });
+    } catch (err) { setFinding(false); onError(err instanceof Error ? err.message : '주소 찾기를 열지 못했어요.'); }
   }
+
+  return <>
+    <label>주소<input value={form.address} onChange={(event) => set({ address: event.target.value })} maxLength={100} autoComplete="off" placeholder={hint} /></label>
+    <button type="button" className="info-find" aria-expanded={finding} disabled={busy} onClick={() => void find()}>{finding ? '닫기' : '주소 찾기'}</button>
+    {finding && <div className="info-finder" ref={finderRef} />}
+    <label>층수<input value={form.floor} onChange={(event) => set({ floor: event.target.value })} inputMode="numeric" pattern="[1-9][0-9]?" title="숫자만 (3층은 3)" autoComplete="off" placeholder="3" /></label>
+    <label>큰 창 방향<select value={form.facing} onChange={(event) => set({ facing: event.target.value })}><option value="">모름</option>{FACINGS.map((item) => <option key={item} value={item}>{item}향</option>)}</select></label>
+    <label>보증금(만 원)<input value={form.deposit} onChange={(event) => set({ deposit: event.target.value })} inputMode="numeric" pattern="[0-9]{1,5}" title="만 원 단위 숫자만 (1천만 원은 1000)" autoComplete="off" placeholder="1000" /></label>
+    <label>월세(만 원)<input value={form.rent} onChange={(event) => set({ rent: event.target.value })} inputMode="numeric" pattern="[0-9]{1,4}" title="만 원 단위 숫자만 (70만 원은 70)" autoComplete="off" placeholder="70" /></label>
+  </>;
+}
+
+/** 이 방의 종합 글과 월세·편의시설·치안·일조량·전망 표를 보여 준다. */
+export default function RoomInfo({ roomId, opens }: { roomId: string; opens: number }) {
+  const [room, setRoom] = useState<RoomInfoOut | null>(null);
+  const [form, setForm] = useState(EMPTY_INFO);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const headRef = useRef<HTMLElement>(null);
+
+  const saved = (item: RoomInfoOut): InfoForm => ({ address: '', facing: item.facing ?? '', floor: String(item.floor ?? ''), deposit: String(item.deposit ?? ''), rent: String(item.rent ?? '') });
+  function show(item: RoomInfoOut) { setRoom(item); setForm(saved(item)); setError(null); setEditing(!item.area && !item.facing); }
+
+  useEffect(() => {
+    const fail = () => setError('방 정보를 불러오지 못했어요. 새로고침해 주세요.');
+    api.listRoomInfo().then((list) => { const item = list.find(({ id }) => id === roomId); if (!item) fail(); else if (room) setRoom(item); else show(item); }, fail);
+    // 창을 열 때마다 새로 받는다. 3D가 완성되면 서버가 글을 다시 쓰기 때문이다. 적던 칸은 건드리지 않는다
+  }, [roomId, opens]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    setError(null); setFinding(false); setBusy(true);
+    setError(null); setBusy(true);
     try {
-      const saved = await api.saveRoomInfo(roomId, { address: address.trim(), facing: facing || null, floor: Number(floor) || null, deposit: deposit ? Number(deposit) : null, rent: Number(rent) || null });
-      show(saved); headRef.current?.focus();
+      show(await api.saveRoomInfo(roomId, toInfo(form))); headRef.current?.focus();
     } catch (err) { setError(err instanceof Error ? err.message : '연결하지 못했어요. 다시 해 주세요.'); } finally { setBusy(false); }
   }
 
   const alert = error && <p className="archive-form-error" role="alert">{error}</p>;
   if (!room) return <div className="room-info">{alert || <p className="info-note" role="status">방 정보를 불러오고 있어요.</p>}</div>;
 
-  const changed = address.trim() || facing !== (room.facing ?? '') || floor !== String(room.floor ?? '') || deposit !== String(room.deposit ?? '') || rent !== String(room.rent ?? '');
+  const changed = JSON.stringify(form) !== JSON.stringify(saved(room));
   return <div className="room-info">
     <header className="info-head" ref={headRef} tabIndex={-1}>
       <h2>{room.title} <small>{[room.area, room.floor && `${room.floor}층`, room.facing && `큰 창 ${room.facing}향`, room.rent && `월세\u00a0${room.deposit ?? '?'}/${room.rent}`].filter(Boolean).join(' · ')}</small></h2>
@@ -130,13 +146,7 @@ export default function RoomInfo({ roomId }: { roomId: string }) {
     </div>}
     {editing ? <>
       <form className="info-form" onSubmit={(event) => void save(event)}>
-        <label>주소<input value={address} onChange={(event) => setAddress(event.target.value)} maxLength={100} autoComplete="off" placeholder={room.area ? '바꿀 때만 넣어 주세요' : '예: 강남구 봉은사로48길 44'} /></label>
-        <button type="button" className="info-find" aria-expanded={finding} disabled={busy} onClick={() => void find()}>{finding ? '닫기' : '주소 찾기'}</button>
-        {finding && <div className="info-finder" ref={finderRef} />}
-        <label>층수<input value={floor} onChange={(event) => setFloor(event.target.value)} inputMode="numeric" pattern="[1-9][0-9]?" title="숫자만 (3층은 3)" autoComplete="off" placeholder="3" /></label>
-        <label>큰 창 방향<select value={facing} onChange={(event) => setFacing(event.target.value)}><option value="">모름</option>{FACINGS.map((item) => <option key={item} value={item}>{item}향</option>)}</select></label>
-        <label>보증금(만 원)<input value={deposit} onChange={(event) => setDeposit(event.target.value)} inputMode="numeric" pattern="[0-9]{1,5}" title="만 원 단위 숫자만 (1천만 원은 1000)" autoComplete="off" placeholder="1000" /></label>
-        <label>월세(만 원)<input value={rent} onChange={(event) => setRent(event.target.value)} inputMode="numeric" pattern="[0-9]{1,4}" title="만 원 단위 숫자만 (70만 원은 70)" autoComplete="off" placeholder="70" /></label>
+        <InfoFields form={form} onChange={setForm} hint={room.area ? '바꿀 때만 넣어 주세요' : '예: 강남구 봉은사로48길 44'} query={room.title} busy={busy} onError={setError} />
         <button type="submit" className="archive-primary" disabled={busy || !changed}>{busy ? '정리하는 중' : '정보 보기'}</button>
       </form>
       {alert}
