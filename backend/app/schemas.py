@@ -87,6 +87,7 @@ class ProjectPatch(BaseModel):
     area_m2: float | None = Field(default=None, gt=0)
     memo: str | None = Field(default=None, max_length=300)
     dimensions_summary: str | None = None
+    hidden: bool | None = None  # 지우지 않고 목록에서만 내린다. 주소로는 계속 열린다
 
 
 class ProjectSummaryOut(BaseModel):

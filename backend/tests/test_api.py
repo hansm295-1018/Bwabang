@@ -292,6 +292,19 @@ def test_floor_is_added_to_a_table_deployed_before_it(client: TestClient):
     assert (room["facing"], room["rent"], room["floor"], room["view"]) == ("남", 70, None, None)
 
 
+def test_hidden_room_leaves_the_list_but_is_kept(client: TestClient):
+    with get_conn() as conn:
+        conn.execute("ALTER TABLE projects DROP COLUMN hidden")  # 먼저 배포된 표
+    init_db()
+    init_db()
+    old, new = (client.post("/api/projects", json={"title": title}).json()["id"] for title in ("예전 방", "새 방"))
+    listed = lambda: {room["id"] for room in client.get("/api/projects").json()}
+    assert client.patch(f"/api/projects/{old}", json={"hidden": True}).status_code == 200
+    assert listed() == {new} and client.get(f"/api/projects/{old}").json()["title"] == "예전 방"
+    client.patch(f"/api/projects/{old}", json={"hidden": False})
+    assert listed() == {old, new}
+
+
 def test_view_compares_with_the_neighbourhood():
     from types import SimpleNamespace as NS
 

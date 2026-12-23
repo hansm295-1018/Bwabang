@@ -97,7 +97,7 @@ def load_project_detail(conn, project_id: str) -> ProjectDetailOut:
 @router.get("/api/projects", response_model=list[ProjectSummaryOut])
 def list_projects() -> list[ProjectSummaryOut]:
     with get_conn() as conn:
-        rows = conn.execute("SELECT * FROM projects ORDER BY updated_at DESC").fetchall()
+        rows = conn.execute("SELECT * FROM projects WHERE NOT hidden ORDER BY updated_at DESC").fetchall()
         summaries: list[ProjectSummaryOut] = []
         for row in rows:
             files = conn.execute(

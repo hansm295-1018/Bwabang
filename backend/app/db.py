@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS projects (
     dimensions_summary TEXT,
     error_message TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS project_files (
@@ -97,9 +98,11 @@ def init_db() -> None:
 
     with sqlite3.connect(db_path) as conn:
         conn.executescript(SCHEMA_SQL)
-        # 층수는 나중에 생긴 칸이라 먼저 배포된 표에는 없다
+        # 층수와 숨김은 나중에 생긴 칸이라 먼저 배포된 표에는 없다
         if "floor" not in {column[1] for column in conn.execute("PRAGMA table_info(room_info)")}:
             conn.execute("ALTER TABLE room_info ADD COLUMN floor INTEGER")
+        if "hidden" not in {column[1] for column in conn.execute("PRAGMA table_info(projects)")}:
+            conn.execute("ALTER TABLE projects ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
         conn.commit()
 
 
