@@ -280,7 +280,7 @@
   .project-page:has(.info-panel:popover-open) .project-main { padding-right: calc(448px - max(4.2vw, (100vw - 1500px) / 2)); }
   /* 로고 버튼은 PC에서만 크게. 좁은 화면에서는 3D 아래쪽 메뉴를 가린다 */
   .archive-page .info-open { right: 12px; bottom: 12px; width: 144px; height: 144px; }
-  .info-open img { width: 92px; height: 92px; }
+  .info-open img { width: 128px; height: 128px; }
   .info-panel { bottom: 168px; max-height: min(680px, calc(100dvh - 192px)); }
   .info-panel.is-wide { max-height: calc(100dvh - 192px); }
   .project-page:has(.info-open) .archive-footer { padding-right: 120px; }
