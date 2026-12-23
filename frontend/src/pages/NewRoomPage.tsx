@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import BrandLogo from '../components/BrandLogo';
@@ -20,8 +20,6 @@ export default function NewRoomPage() {
   const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => { window.scrollTo(0, 0); }, []);
 
   function addPhotos(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
