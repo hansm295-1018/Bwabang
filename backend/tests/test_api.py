@@ -3,12 +3,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.config import settings
 from app.db import init_db, set_test_overrides
 from app.main import app, mount_frontend
 
 
 @pytest.fixture()
-def client(tmp_path: Path):
+def client(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "worker_mode", "mock")  # 개발자 .env 값과 무관하게 돌린다
     db_file = tmp_path / "test_bwabang.db"
     storage_dir = tmp_path / "storage"
     set_test_overrides(db_file, storage_dir)
@@ -142,4 +144,5 @@ def test_frontend_serving(tmp_path: Path):
     assert c.get("/").text == "spa"
     assert c.get("/rooms/rm_x").text == "spa"
     assert c.get("/assets/app.js").text == "js"
+    assert "javascript" in c.get("/assets/app.js").headers["content-type"]
     assert c.get("/api/nope").status_code == 404

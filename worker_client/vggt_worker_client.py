@@ -62,7 +62,7 @@ def report_failure(
             headers=headers,
             data={
                 "status": "failed",
-                "stage_message": "GPU 워커 처리 중 오류 발생",
+                "stage_message": "3D 방을 만드는 중 오류가 났습니다",
                 "error_message": error_message[:500],
             },
             timeout=15.0,
@@ -91,7 +91,7 @@ def run_vggt_hook(
         else:
             output_html.write_text(
                 f"<!doctype html><html lang='ko'><body style='font-family:sans-serif;padding:32px;'>"
-                f"<h2>{job['title']} (DRY-RUN)</h2><p>GPU 워커 연결 테스트 성공! 실제 --cmd를 연결하면 여기에 VGGT 3D 방이 표시됩니다.</p>"
+                f"<h2>{job['title']} (DRY-RUN)</h2><p>GPU 워커 연결 테스트 성공! 실제 --cmd를 연결하면 여기에 3D 방이 표시됩니다.</p>"
                 f"</body></html>",
                 encoding="utf-8",
             )
@@ -114,7 +114,7 @@ def run_vggt_hook(
         print(f"[RUN] {formatted}")
         proc = subprocess.run(formatted, shell=True, check=False)
         if proc.returncode != 0:
-            raise RuntimeError(f"VGGT 커맨드가 종료 코드 {proc.returncode}로 실패했습니다.")
+            raise RuntimeError(f"3D 생성 명령이 종료 코드 {proc.returncode}로 실패했습니다.")
 
         found_file: Path | None = None
         for ext in SUPPORTED_OUTPUT_EXTS:
@@ -133,7 +133,7 @@ def run_vggt_hook(
                 pass
         return found_file, dims
 
-    raise RuntimeError("실행할 VGGT 명령(--cmd)이 지정되지 않았습니다. 연결 테스트는 --dry-run을 사용하세요.")
+    raise RuntimeError("실행할 3D 생성 명령(--cmd)이 지정되지 않았습니다. 연결 테스트는 --dry-run을 사용하세요.")
 
 
 def process_job(
@@ -161,7 +161,7 @@ def process_job(
 
         (input_dir / "job_meta.json").write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
 
-        report_progress(client, server, callback_url, headers, 25, "GPU PC로 방 사진 다운로드 중...")
+        report_progress(client, server, callback_url, headers, 25, "방 사진을 내려받는 중")
         for idx, fref in enumerate(job["files"], start=1):
             res = client.get(f"{server}{fref['download_url']}", headers=headers, timeout=60.0)
             res.raise_for_status()
@@ -171,7 +171,7 @@ def process_job(
             if fref["file_kind"] == "room_photo":
                 (input_dir / safe_name).write_bytes(res.content)
 
-        report_progress(client, server, callback_url, headers, 45, "VGGT 3D 방(room_3d.html) 생성 중...")
+        report_progress(client, server, callback_url, headers, 45, "3D 방을 만드는 중")
         result_file, dims = run_vggt_hook(
             job=job,
             input_dir=input_dir,
@@ -181,11 +181,11 @@ def process_job(
             dry_run_html=dry_run_html,
         )
 
-        report_progress(client, server, callback_url, headers, 85, f"{result_file.name} 웹 서버로 업로드 중...")
+        report_progress(client, server, callback_url, headers, 85, "완성된 3D 방을 올리는 중")
         form_data: dict[str, str] = {
             "status": "done",
             "progress": "100",
-            "stage_message": "VGGT 3D 방 생성 완료",
+            "stage_message": "3D 방 생성 완료",
         }
         if dims:
             form_data["dimensions_summary"] = dims

@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
+import mimetypes
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,7 +22,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Bwabang (봐방) API",
-    description="사진·평면도 업로드 → VGGT 역방향 폴링 3D HTML 뷰어 생성 · 매물 비교 · 링크 공유 백엔드",
+    description="사진·평면도 업로드 → 3D HTML 뷰어 생성 · 매물 비교 · 링크 공유 백엔드",
     version="0.2.0",
     lifespan=lifespan,
 )
@@ -109,6 +110,8 @@ def seed_demo_project() -> dict:
 
 def mount_frontend(target: FastAPI, dist: Path) -> None:
     """Serve the built React app; register last so API routes win."""
+    # Windows 레지스트리가 .js를 text/plain으로 알려 주면 브라우저가 모듈 실행을 막는다
+    mimetypes.add_type("text/javascript", ".js")
     target.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
 
     @target.get("/{path:path}", include_in_schema=False)
