@@ -11,7 +11,7 @@ from app.config import REPO_ROOT, settings
 from app.db import get_conn, get_db_path, get_storage_dir, init_db
 from app.routers import jobs, projects, uploads
 from app.schemas import HealthOut
-from app.workers.mock_worker import write_sample_viewer_html
+from app.workers.mock_worker import SAMPLE_DIMENSIONS, write_sample_viewer_html
 
 
 @asynccontextmanager
@@ -76,7 +76,7 @@ def seed_demo_project() -> dict:
     now = datetime.now().isoformat(timespec="seconds")
     demo_id = "rm_demo20m2"
     title = "샘플: 군자동 20㎡ 오픈형 원룸"
-    asset_url = write_sample_viewer_html(demo_id, title, 20.0)
+    asset_url = write_sample_viewer_html(demo_id)
 
     with get_conn() as conn:
         conn.execute(
@@ -87,7 +87,7 @@ def seed_demo_project() -> dict:
             ) VALUES (
                 ?, ?, '오픈형 원룸 (욕실 1개)', 20.0, '예시 매물 · 전용 20㎡ · 샘플 임베디드 3D 뷰어',
                 'photos_only', 'ready', 'viewer_html', ?, 'html',
-                '큰방 추정 약 3.6 × 3.9m · 천장 약 2.35m (샘플)', ?, ?
+                ?, ?, ?
             )
             ON CONFLICT(id) DO UPDATE SET
                 status = 'ready',
@@ -97,7 +97,7 @@ def seed_demo_project() -> dict:
                 dimensions_summary = excluded.dimensions_summary,
                 updated_at = excluded.updated_at
             """,
-            (demo_id, title, asset_url, now, now),
+            (demo_id, title, asset_url, SAMPLE_DIMENSIONS, now, now),
         )
 
     return {

@@ -58,7 +58,7 @@ def test_mock_room_html_lifecycle(client: TestClient):
     html_res = client.get(detail["asset_url"])
     assert html_res.status_code == 200
     assert "text/html" in html_res.headers["content-type"]
-    assert "군자동 20㎡ 오픈형 원룸" in html_res.text
+    assert "<title>사진으로 만든 3D 방</title>" in html_res.text
 
 
 def test_reverse_polling_vggt_html_flow(client: TestClient, monkeypatch):
