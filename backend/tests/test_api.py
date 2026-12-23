@@ -1,9 +1,10 @@
 from pathlib import Path
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.db import init_db, set_test_overrides
-from app.main import app
+from app.main import app, mount_frontend
 
 
 @pytest.fixture()
@@ -129,3 +130,16 @@ def test_direct_html_upload_and_demo_seed(client: TestClient):
     demo_detail = client.get(f"/api/projects/{seed.json()['project_id']}").json()
     assert demo_detail["status"] == "ready"
     assert demo_detail["asset_url"].endswith("/room_3d.html")
+
+
+def test_frontend_serving(tmp_path: Path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "app.js").write_text("js")
+    (tmp_path / "index.html").write_text("spa")
+    spa = FastAPI()
+    mount_frontend(spa, tmp_path)
+    c = TestClient(spa)
+    assert c.get("/").text == "spa"
+    assert c.get("/rooms/rm_x").text == "spa"
+    assert c.get("/assets/app.js").text == "js"
+    assert c.get("/api/nope").status_code == 404

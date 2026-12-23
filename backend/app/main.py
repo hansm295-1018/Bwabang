@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
-from app.config import settings
+from app.config import REPO_ROOT, settings
 from app.db import get_conn, get_db_path, get_storage_dir, init_db
 from app.routers import jobs, projects, uploads
 from app.schemas import HealthOut
@@ -103,3 +105,19 @@ def seed_demo_project() -> dict:
         "share_path": f"/rooms/{demo_id}",
         "asset_url": asset_url,
     }
+
+
+def mount_frontend(target: FastAPI, dist: Path) -> None:
+    """Serve the built React app; register last so API routes win."""
+    target.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    @target.get("/{path:path}", include_in_schema=False)
+    def serve_spa(path: str) -> FileResponse:
+        if path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        return FileResponse(dist / "index.html")
+
+
+FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
+if FRONTEND_DIST.is_dir():
+    mount_frontend(app, FRONTEND_DIST)
