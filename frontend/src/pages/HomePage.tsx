@@ -25,6 +25,15 @@ export default function HomePage() {
   const [areaM2, setAreaM2] = useState('20');
   const [memo, setMemo] = useState('');
   const [creating, setCreating] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+
+  function toggleCompare(projectId: string) {
+    setCompareIds((prev) => {
+      if (prev.includes(projectId)) return prev.filter((id) => id !== projectId);
+      if (prev.length >= 2) return [prev[1], projectId];
+      return [...prev, projectId];
+    });
+  }
 
   async function loadAll() {
     setLoading(true);
@@ -80,6 +89,7 @@ export default function HomePage() {
     try {
       await api.deleteProject(projectId);
       setProjects((prev) => prev.filter((p) => p.id !== projectId));
+      setCompareIds((prev) => prev.filter((id) => id !== projectId));
     } catch (err) {
       setError(err instanceof Error ? err.message : '삭제 실패');
     }
@@ -105,7 +115,14 @@ export default function HomePage() {
             <span className="badge failed">백엔드 오프라인</span>
           )}
         </div>
-        <button onClick={handleSeedDemo}>⚡ 샘플 20㎡ 3D 방 보기</button>
+        <div className="row">
+          {projects.length >= 2 && (
+            <Link to="/compare">
+              <button>⚖️ 방 비교하기</button>
+            </Link>
+          )}
+          <button onClick={handleSeedDemo}>⚡ 샘플 20㎡ 3D 방 보기</button>
+        </div>
       </header>
 
       <main className="container">
@@ -177,44 +194,85 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="grid-3">
-              {projects.map((p) => (
-                <div key={p.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {p.thumbnail_url && (
-                    <img
-                      src={p.thumbnail_url}
-                      alt={p.title}
-                      style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 10 }}
-                    />
-                  )}
-                  <div className="between">
-                    <span className={`badge ${p.status}`}>{STATUS_LABEL[p.status] ?? p.status}</span>
-                    <span className="badge">{p.room_type}</span>
-                  </div>
-                  <Link to={`/rooms/${p.id}`} style={{ fontWeight: 700, fontSize: 15 }}>
-                    {p.title}
-                  </Link>
-                  <div className="muted">
-                    {p.area_m2 ? `전용 ${p.area_m2}㎡` : '면적 미입력'} · 사진 {p.file_count}장
-                  </div>
-                  {p.dimensions_summary && (
-                    <div style={{ fontSize: 12, color: '#93c5fd' }}>{p.dimensions_summary}</div>
-                  )}
-                  {p.memo && <div className="muted" style={{ fontSize: 12 }}>{p.memo}</div>}
-                  <div className="between" style={{ marginTop: 'auto', paddingTop: 8 }}>
-                    <Link to={`/rooms/${p.id}`}>
-                      <button className="primary">
-                        {p.status === 'ready' ? '3D 방 보기' : '사진 올리기'}
-                      </button>
+              {projects.map((p) => {
+                const cmpIdx = compareIds.indexOf(p.id);
+                const isSelected = cmpIdx !== -1;
+                return (
+                  <div
+                    key={p.id}
+                    className={`card ${isSelected ? 'card-selected' : ''}`}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                  >
+                    {p.thumbnail_url && (
+                      <img
+                        src={p.thumbnail_url}
+                        alt={p.title}
+                        style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 10 }}
+                      />
+                    )}
+                    <div className="between">
+                      <span className={`badge ${p.status}`}>{STATUS_LABEL[p.status] ?? p.status}</span>
+                      <span className="badge">{p.room_type}</span>
+                    </div>
+                    <Link to={`/rooms/${p.id}`} style={{ fontWeight: 700, fontSize: 15 }}>
+                      {p.title}
                     </Link>
-                    <button className="danger" onClick={() => void handleDelete(p.id)}>
-                      삭제
-                    </button>
+                    <div className="muted">
+                      {p.area_m2 ? `전용 ${p.area_m2}㎡` : '면적 미입력'} · 사진 {p.file_count}장
+                    </div>
+                    {p.dimensions_summary && (
+                      <div style={{ fontSize: 12, color: '#93c5fd' }}>{p.dimensions_summary}</div>
+                    )}
+                    {p.memo && <div className="muted" style={{ fontSize: 12 }}>{p.memo}</div>}
+                    <div className="between" style={{ marginTop: 'auto', paddingTop: 8 }}>
+                      <div className="row" style={{ gap: 6 }}>
+                        <Link to={`/rooms/${p.id}`}>
+                          <button className="primary">
+                            {p.status === 'ready' ? '3D 방 보기' : '사진 올리기'}
+                          </button>
+                        </Link>
+                        <button
+                          className={isSelected ? 'primary' : ''}
+                          onClick={() => toggleCompare(p.id)}
+                          title="방 2개를 골라 나란히 3D로 비교합니다"
+                        >
+                          {isSelected ? `✓ 비교 ${cmpIdx === 0 ? 'A' : 'B'}` : '⚖️ 비교'}
+                        </button>
+                      </div>
+                      <button className="danger" onClick={() => void handleDelete(p.id)}>
+                        삭제
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
+
+        {compareIds.length > 0 && (
+          <div className="compare-dock">
+            <div className="row" style={{ gap: 8 }}>
+              <span className="badge processing">
+                A: {projects.find((p) => p.id === compareIds[0])?.title ?? '선택됨'}
+              </span>
+              <span className="muted">vs</span>
+              <span className={`badge ${compareIds[1] ? 'ready' : ''}`}>
+                B: {compareIds[1] ? projects.find((p) => p.id === compareIds[1])?.title : '방 1개 더 선택하세요'}
+              </span>
+            </div>
+            <div className="row">
+              <button onClick={() => setCompareIds([])}>취소</button>
+              <button
+                className="primary"
+                disabled={compareIds.length < 2}
+                onClick={() => navigate(`/compare?a=${compareIds[0]}&b=${compareIds[1]}`)}
+              >
+                ⚖️ 2개 방 나란히 3D 비교
+              </button>
+            </div>
+          </div>
+        )}
       </main>
     </>
   );

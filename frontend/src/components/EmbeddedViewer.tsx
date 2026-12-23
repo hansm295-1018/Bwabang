@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { ProjectDetailOut } from '../types/api';
 
 interface EmbeddedViewerProps {
@@ -9,6 +10,33 @@ interface EmbeddedViewerProps {
 export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerProps) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [heightCm, setHeightCm] = useState<number>(170);
+
+  const eyeHeightM = Number(((heightCm - 11) / 100).toFixed(2));
+  const hasInteracted = useRef(false);
+
+  function pushHeightToIframe(applyDirectInput: boolean) {
+    const frame = frameRef.current;
+    if (!frame) return;
+    frame.contentWindow?.postMessage({ type: 'SET_USER_HEIGHT', heightCm, eyeHeightM }, '*');
+
+    // Compatible with teammate's standalone room_3d.html (#eh numeric input)
+    if (applyDirectInput) {
+      try {
+        const eh = frame.contentDocument?.getElementById('eh') as HTMLInputElement | null;
+        if (eh) {
+          eh.value = String(Math.round(eyeHeightM * 100));
+          eh.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      } catch {
+        // cross-origin fallback handled by postMessage
+      }
+    }
+  }
+
+  useEffect(() => {
+    pushHeightToIframe(hasInteracted.current);
+  }, [heightCm, eyeHeightM]);
 
   const photos = project.files.filter((f) => f.file_kind === 'room_photo');
   const floorplans = project.files.filter((f) => f.file_kind === 'floorplan');
@@ -50,6 +78,26 @@ export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerPr
             </span>
           </div>
           <div className="row">
+            <div className="height-control">
+              <span style={{ fontSize: 12, fontWeight: 600 }}>
+                내 키 {heightCm}cm <span className="muted">(눈 {Math.round(eyeHeightM * 100)}cm)</span>
+              </span>
+              <input
+                type="range"
+                min={145}
+                max={195}
+                step={1}
+                value={heightCm}
+                onChange={(e) => {
+                  hasInteracted.current = true;
+                  setHeightCm(Number(e.target.value));
+                }}
+                style={{ width: 105 }}
+              />
+            </div>
+            <Link to={`/compare?a=${project.id}`}>
+              <button>⚖️ 다른 방과 비교</button>
+            </Link>
             <button onClick={handleFullscreen}>⛶ 전체 화면</button>
             <a href={project.asset_url} target="_blank" rel="noreferrer">
               <button>↗ 새 탭 열기</button>
@@ -64,6 +112,12 @@ export default function EmbeddedViewer({ project, onGoUpload }: EmbeddedViewerPr
           title={`${project.title} 3D 뷰어`}
           sandbox="allow-scripts allow-same-origin allow-pointer-lock"
           allow="fullscreen"
+          onLoad={() => {
+            frameRef.current?.contentWindow?.postMessage(
+              { type: 'SET_USER_HEIGHT', heightCm, eyeHeightM },
+              '*',
+            );
+          }}
           style={{
             width: '100%',
             height: '68vh',
