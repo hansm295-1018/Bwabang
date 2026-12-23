@@ -122,12 +122,15 @@ export interface RoomInfoOut {
   summary: string;
   area: string | null;
   facing: string | null;
+  floor: number | null;
   deposit: number | null;
   rent: number | null;
   rents: { deposit: [number, number]; size: [number, number]; kinds: RoomRent[] } | null;
   places: RoomPlace[];
   crime: RoomCrime[];
   safety: RoomPlace[];
+  /** 같은 동에서 이 층보다 낮은 건물의 비율(%) */
+  view: number | null;
   /** 창 방향을 모르면 null, 3D 방에 창이 없으면 빈 목록 */
   sun: RoomSun[] | null;
 }

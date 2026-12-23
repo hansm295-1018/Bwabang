@@ -182,7 +182,7 @@ def test_room_info(client: TestClient, monkeypatch):
 
     monkeypatch.setattr(settings, "anthropic_api_key", "test")
     pid = client.post("/api/projects", json={"title": "창 큰 방", "area_m2": 20}).json()["id"]
-    assert client.put(f"/api/room-info/{pid}", json={"facing": "남"}).status_code == 404  # 아직 3D 방이 없다
+    assert client.put("/api/room-info/rm_none", json={"facing": "남"}).status_code == 404
     data = {"items": [
         {"name": "큰 창", "pos": [0, 0], "size": [0.1, 2.0, 1.5], "z": [0.7, 2.2]},
         {"name": "화장실 창", "pos": [5, 5], "size": [0.1, 3.0, 3.0], "z": [0, 3]},
@@ -193,8 +193,11 @@ def test_room_info(client: TestClient, monkeypatch):
     broken = client.post("/api/projects", json={"title": "옛 형식"}).json()["id"]
     client.post(f"/api/projects/{broken}/result-html", files={"html_file": ("r.html", b"<html>no data</html>", "text/html")})
 
+    photos = client.post("/api/projects", json={"title": "사진만 있는 방"}).json()["id"]
+
     rooms = client.get("/api/room-info").json()
-    assert [r["id"] for r in rooms] == [pid]
+    assert {r["id"] for r in rooms} == {pid, broken, photos}
+    rooms = [r for r in rooms if r["id"] == pid]
     assert "침대 가까이에 폭 약 2.0m, 높이 약 1.5m 창" in rooms[0]["summary"] and "나쁘지 않을" in rooms[0]["summary"]
     assert (rooms[0]["places"], rooms[0]["sun"], rooms[0]["area"]) == ([], None, None)
 
@@ -207,7 +210,7 @@ def test_room_info(client: TestClient, monkeypatch):
     class Conn:
         __enter__ = lambda self: self
         __exit__ = lambda *_: None
-        execute = lambda self, sql, args: asked.append(args) or NS(fetchall=lambda: points if "road_points" in sql else market if "FROM rents" in sql else kinds)
+        execute = lambda self, sql, args: asked.append(args) or NS(fetchall=lambda: points if "road_points" in sql else market if "FROM rents" in sql else kinds, fetchone=lambda: (824, 1000))
 
     # 숫자가 섞인 한줄평은 버리고 한 번 더 쓰게 하고, 스스로 고쳐 쓴 답은 마지막 줄만 쓴다
     texts = ["편의점이 100m예요.", "편의점이 멀어요.\n\nWait, fix.\n\n편의점이 가까워요."]
@@ -215,7 +218,7 @@ def test_room_info(client: TestClient, monkeypatch):
     monkeypatch.setattr(info.anthropic, "Anthropic", lambda **_: NS(messages=NS(create=create)))
     monkeypatch.setattr(info.psycopg, "connect", lambda *_, **__: Conn())
     save = lambda **body: client.put(f"/api/room-info/{pid}", json=body)
-    done = save(address="서울특별시 강남구 봉은사로 48길 44-6, 301호", facing="남", deposit=1000, rent=60).json()
+    done = save(address="서울특별시 강남구 봉은사로 48길 44-6, 301호", facing="남", floor=7, deposit=1000, rent=60).json()
     assert asked[0] == {"road": "봉은사로48길", "gu": "강남구"} and abs(asked[1]["lat"] - 37.5004) < 1e-9
     assert (done["area"], done["summary"], len(calls)) == ("강남구 역삼동", "편의점이 가까워요.", 2)
     assert done["places"][0] == {"name": "편의점", "meters": 100, "word": "바로 근처예요", "count": 2}
@@ -225,29 +228,59 @@ def test_room_info(client: TestClient, monkeypatch):
     # 같은 동에서 보증금 절반~두 배, 넓이 0.7~1.4배인 계약하고만 견준다
     assert asked[2] == ("강남구", "역삼동", 500, 2000, 14, 28)
     assert done["rents"]["kinds"][0] == {"name": "빌라·원룸", "count": 312, "low": 70, "mid": 80, "high": 90}
-    assert "월세: 동네 비슷한 방보다 낮은 편" in calls[0]
+    assert asked[3] == (7, "강남구", "역삼동") and (done["floor"], done["view"]) == (7, 82)
+    assert "월세: 동네 비슷한 방보다 낮은 편" in calls[0] and "층 높이: 동네 건물 대부분보다 높은 층" in calls[0]
     assert "빨래방: 걸어갈 거리에 없어요" in calls[0] and "안심" not in calls[0] and "절도" not in calls[0] and "여름" not in calls[0]
     with get_conn() as conn:
         assert "봉은사로" not in str([tuple(r) for r in conn.execute("SELECT * FROM room_info")])
 
     # 방향만 바꾸면 주변 정보는 그대로 두고, 잘못된 주소는 있던 표를 건드리지 않는다
     asked.clear()
+    north = save(facing="북", floor=7, deposit=1000).json()
+    assert not asked and (north["rent"], north["rents"], north["view"]) == (None, done["rents"], 82)
+    save(facing="북", floor=7, deposit=100)
+    assert asked == [("강남구", "역삼동", 50, 500, 14, 28), (7, "강남구", "역삼동")]  # 보증금이나 층이 바뀌면 다시 견준다
     north = save(facing="북", deposit=1000).json()
-    assert not asked and (north["rent"], north["rents"]) == (None, done["rents"])
-    save(facing="북", deposit=100)
-    assert asked == [("강남구", "역삼동", 50, 500, 14, 28)]  # 보증금이 바뀌면 견줄 계약을 다시 고른다
-    north = save(facing="북", deposit=1000).json()
-    assert save(rent=0).status_code == save(deposit=-1).status_code == 422
+    assert (north["floor"], north["view"]) == (None, None) and "층 높이" not in calls[-1]
+    assert save(rent=0).status_code == save(deposit=-1).status_code == save(floor=0).status_code == 422
     assert north["places"] == done["places"] and north["sun"][0] == {"season": "겨울", "hours": 0, "spans": [], "depth": None}
     for wrong in ("부산 해운대구 해운대로 620", "역삼동 690-42", "강남구 봉은사로48길 99"):
         assert save(address=wrong, facing="남", deposit=1000).status_code == 422
-    assert client.get("/api/room-info").json()[0] == north
+    assert north in client.get("/api/room-info").json()
+
+    # 3D가 없는 방은 창 높이를 몰라 햇빛이 드는 시간만 낸다
+    bare = client.put(f"/api/room-info/{photos}", json={"address": "강남구 봉은사로48길 44", "facing": "남"}).json()
+    assert bare["area"] == "강남구 역삼동" and (bare["sun"][0]["hours"], bare["sun"][0]["depth"]) == (7, None)
+    assert "겨울 햇빛: 오래 듦\n" in calls[-1]
 
     # 하루 한도를 넘으면 모델을 부르지 않고 창으로 만든 한줄평을 쓴다
     used = len(calls)
     monkeypatch.setattr(info, "DAILY_LIMIT", 1)
     assert "침대 가까이에" in save(facing="남").json()["summary"] and len(calls) == used
+    assert "아래 표" in client.put(f"/api/room-info/{photos}", json={"facing": "북"}).json()["summary"]
     assert client.delete(f"/api/projects/{pid}").status_code == 200
+
+
+def test_floor_is_added_to_a_table_deployed_before_it(client: TestClient):
+    pid = client.post("/api/projects", json={"title": "먼저 저장한 방"}).json()["id"]
+    with get_conn() as conn:
+        conn.execute("ALTER TABLE room_info DROP COLUMN floor")
+        conn.execute("INSERT INTO room_info (project_id, facing, rent) VALUES (?, '남', 70)", (pid,))
+    init_db()
+    init_db()
+    room = client.get("/api/room-info").json()[0]
+    assert (room["facing"], room["rent"], room["floor"], room["view"]) == ("남", 70, None, None)
+
+
+def test_view_compares_with_the_neighbourhood():
+    from types import SimpleNamespace as NS
+
+    from app.room_info import view, view_in_words
+
+    conn = lambda *found: NS(execute=lambda *_: NS(fetchone=lambda: found))
+    assert view(conn(0, 0), "강남구 역삼동", None) is None and view(conn(20, 29), "강남구 역삼동", 7) is None
+    assert view(conn(999, 1000), "강남구 역삼동", 20) == 99  # 하나라도 더 높으면 100%라고 하지 않는다
+    assert [view_in_words(v).split()[-2] for v in (70, 69, 31, 30)] == ["높은", "비슷한", "비슷한", "낮은"]
 
 
 def test_sunlight_follows_the_window_direction():

@@ -1,4 +1,4 @@
-"""방의 도로명주소와 창 방향으로 기본 정보 표(월세·편의시설·치안·일조량)를 만든다. 숫자는 모두 여기서 계산한다."""
+"""방의 도로명주소와 층수, 창 방향으로 기본 정보 표(월세·편의시설·치안·일조량·전망)를 만든다. 숫자는 모두 여기서 계산한다."""
 import re
 from math import asin, atan2, cos, pi, radians, sin, tan
 from statistics import median
@@ -152,8 +152,26 @@ def rent_in_words(rent: int, kinds: list[Rent]) -> str:
     return "동네 비슷한 방보다 높은 편" if rent > max(k["high"] for k in kinds) else "동네 비슷한 방과 비슷한 편"
 
 
-def sunlight(window_top: float, facing: Facing) -> list[Sun]:
-    """앞을 가리는 건물이 없을 때 햇빛이 창으로 드는 시간과, 한낮에 바닥에 닿는 깊이."""
+def view(conn: psycopg.Connection, area: str, floor: int | None) -> int | None:
+    """같은 동에서 이 층보다 낮은 건물의 비율(%). 창 바로 앞 건물은 모르고, 건물이 몇 채뿐인 동은 비율이 뜻이 없어 뺀다."""
+    if floor is None:
+        return None
+    lower, total = conn.execute(
+        "SELECT coalesce(sum(buildings) FILTER (WHERE floors < %s), 0), coalesce(sum(buildings), 0)"
+        " FROM dong_floors WHERE gu = %s AND dong = %s",
+        (floor, *area.split(" ")),
+    ).fetchone()
+    return lower * 100 // total if total >= 30 else None
+
+
+def view_in_words(lower: int) -> str:
+    if lower >= 70:
+        return "동네 건물 대부분보다 높은 층"
+    return "동네 건물 대부분보다 낮은 층" if lower <= 30 else "동네 건물과 비슷한 높이"
+
+
+def sunlight(window_top: float | None, facing: Facing) -> list[Sun]:
+    """앞을 가리는 건물이 없을 때 햇빛이 창으로 드는 시간과, 한낮에 바닥에 닿는 깊이. 창 높이를 모르면 시간만 낸다."""
     window = get_args(Facing).index(facing) * pi / 4
     out: list[Sun] = []
     for season, tilt in (("겨울", radians(-23.44)), ("여름", radians(23.44))):
@@ -165,7 +183,7 @@ def sunlight(window_top: float, facing: Facing) -> list[Sun]:
             straight = cos(azimuth - window)
             if altitude <= MIN_ALTITUDE or straight <= 0.1:  # 창과 거의 나란한 빛은 들어오지 않는다
                 continue
-            if minute == SOLAR_NOON:
+            if minute == SOLAR_NOON and window_top is not None:
                 depth = round(window_top / tan(altitude) * straight, 1)
             if spans and spans[-1][1] == minute - 10:
                 spans[-1] = (spans[-1][0], minute)
@@ -178,6 +196,6 @@ def sunlight(window_top: float, facing: Facing) -> list[Sun]:
 def sun_in_words(sun: Sun) -> str:
     if not sun["hours"]:
         return "직사광이 거의 안 듦"
-    when = "" if sun["depth"] is not None else "오전에만 " if sun["spans"][0][1] < SOLAR_NOON else "오후에만 "
+    when = "오전에만 " if sun["spans"][-1][1] < SOLAR_NOON else "오후에만 " if sun["spans"][0][0] > SOLAR_NOON else ""
     long = "오래" if sun["hours"] >= 6 else "반나절쯤" if sun["hours"] >= 4 else "잠깐"
     return f"{when}{long} 듦" + (", 한낮에 방 안쪽까지 깊이 닿음" if (sun["depth"] or 0) >= 2 else "")

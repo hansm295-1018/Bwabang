@@ -231,6 +231,7 @@
 .info-head p { max-width: 34em; margin-top: 10px; font-size: 24px; font-weight: 500; line-height: 1.5; letter-spacing: -.03em; word-break: keep-all; }
 .info-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: 40px; margin-top: 40px; }
 .info-table { width: 100%; border-collapse: collapse; }
+.info-board > div .info-table + .info-table { margin-top: 32px; }
 .info-table caption { padding-bottom: 12px; border-bottom: 1px solid var(--ink); text-align: left; font-size: 17px; font-weight: 600; }
 .info-table caption small { margin-left: 6px; font-weight: 400; color: var(--soft-ink); }
 .info-table tr { border-bottom: 1px solid var(--line); }
@@ -255,8 +256,9 @@
 .bar-axis strong { font-weight: 600; color: var(--ink); }
 .info-table .info-basis { border: 0; }
 .info-table .info-basis td { padding: 8px 0 0; text-align: left; font-size: 14px; font-weight: 400; color: var(--soft-ink); word-break: keep-all; }
-.info-form { display: flex; align-items: flex-end; gap: 8px; max-width: 980px; margin-top: 36px; }
+.info-form { display: flex; align-items: flex-end; gap: 8px; max-width: 1060px; margin-top: 36px; }
 .info-money { width: 104px; }
+.info-floor { width: 64px; }
 .info-form label { display: grid; gap: 6px; font-size: 14px; color: var(--soft-ink); }
 .info-form label:first-child { flex: 1; min-width: 0; }
 .archive-page .info-form :focus-visible { outline-offset: 0; }
@@ -270,4 +272,4 @@
 @media (max-width: 860px) { .info-form { flex-wrap: wrap; } .info-form label:first-child { flex-basis: 60%; } }
 @media (max-width: 600px) { .library-filters { flex-wrap: wrap; } .library-filters .library-info { padding-left: 16px; } .library-filters .library-info.active::after { left: 16px; }
   .info-head { margin-top: 28px; } .info-head p { font-size: 20px; } .info-board { grid-template-columns: 1fr; margin-top: 28px; }
-  .info-form { display: grid; grid-template-columns: 1fr 1fr; } .info-form label:first-child, .info-form .archive-primary { grid-column: 1 / -1; } .info-form .archive-primary { justify-content: center; } .info-money { width: auto; } .info-finder { margin-inline: -10px; } }
+  .info-form { display: grid; grid-template-columns: 1fr 1fr; } .info-form label:first-child, .archive-page .info-find, .info-form .archive-primary { grid-column: 1 / -1; } .info-form .archive-primary { justify-content: center; } .info-money, .info-floor { width: auto; } .info-finder { margin-inline: -10px; } }

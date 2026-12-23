@@ -103,7 +103,7 @@ export const api = {
 
   listRoomInfo: () => request<RoomInfoOut[]>('/api/room-info'),
 
-  saveRoomInfo: (roomId: string, info: { address: string; facing: string | null; deposit: number | null; rent: number | null }) =>
+  saveRoomInfo: (roomId: string, info: { address: string; facing: string | null; floor: number | null; deposit: number | null; rent: number | null }) =>
     request<RoomInfoOut>(`/api/room-info/${roomId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },

@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS summary_usage (
 CREATE TABLE IF NOT EXISTS room_info (
     project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
     facing TEXT,
+    floor INTEGER,
     deposit INTEGER,
     rent INTEGER,
     area TEXT,
@@ -96,6 +97,9 @@ def init_db() -> None:
 
     with sqlite3.connect(db_path) as conn:
         conn.executescript(SCHEMA_SQL)
+        # 층수는 나중에 생긴 칸이라 먼저 배포된 표에는 없다
+        if "floor" not in {column[1] for column in conn.execute("PRAGMA table_info(room_info)")}:
+            conn.execute("ALTER TABLE room_info ADD COLUMN floor INTEGER")
         conn.commit()
 
 
