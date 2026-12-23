@@ -52,6 +52,21 @@ CREATE TABLE IF NOT EXISTS reconstruction_jobs (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS summary_usage (
+    day TEXT PRIMARY KEY,
+    n INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS room_info (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    facing TEXT,
+    deposit INTEGER,
+    rent INTEGER,
+    area TEXT,
+    nearby TEXT NOT NULL DEFAULT '{}',
+    summary TEXT
+);
 """
 
 _override_db_path: Path | None = None

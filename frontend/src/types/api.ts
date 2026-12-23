@@ -83,3 +83,51 @@ export interface ProjectDetailOut {
   created_at: string;
   updated_at: string;
 }
+
+/** 주변 시설 하나. meters는 1km를 넘으면 null, count는 300m 안에 있는 수. */
+export interface RoomPlace {
+  name: string;
+  meters: number | null;
+  word: string;
+  count: number;
+}
+
+/** 구에 있는 사람 1만 명당 한 해 범죄 건수와 서울 25개 구의 중간값. */
+export interface RoomCrime {
+  name: string;
+  rate: number;
+  seoul: number;
+}
+
+/** 같은 동 비슷한 방의 월세(만원). low와 high 사이에 계약의 절반이 있다. */
+export interface RoomRent {
+  name: string;
+  count: number;
+  low: number;
+  mid: number;
+  high: number;
+}
+
+/** 큰 창으로 햇빛이 드는 때. spans는 자정부터 센 분, depth는 한낮에 닿는 깊이(m). */
+export interface RoomSun {
+  season: string;
+  hours: number;
+  spans: [number, number][];
+  depth: number | null;
+}
+
+export interface RoomInfoOut {
+  id: string;
+  title: string;
+  summary: string;
+  area: string | null;
+  facing: string | null;
+  deposit: number | null;
+  rent: number | null;
+  rents: { deposit: [number, number]; size: [number, number]; kinds: RoomRent[] } | null;
+  places: RoomPlace[];
+  crime: RoomCrime[];
+  safety: RoomPlace[];
+  /** 창 방향을 모르면 null, 3D 방에 창이 없으면 빈 목록 */
+  sun: RoomSun[] | null;
+}

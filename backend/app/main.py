@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import REPO_ROOT, settings
 from app.db import get_conn, get_db_path, get_storage_dir, init_db
-from app.routers import jobs, projects, uploads
+from app.routers import info, jobs, projects, uploads
 from app.schemas import HealthOut
 from app.workers.mock_worker import SAMPLE_DIMENSIONS, sample_photos, write_sample_viewer_html
 
@@ -38,6 +38,7 @@ app.add_middleware(
 app.include_router(projects.router)
 app.include_router(uploads.router)
 app.include_router(jobs.router)
+app.include_router(info.router)
 
 
 @app.get("/storage/{file_path:path}", tags=["storage"])

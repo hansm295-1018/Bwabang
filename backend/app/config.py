@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     ai_worker_url: str = ""
     ai_worker_api_key: str = ""
     ai_worker_timeout_sec: float = 180.0
+    anthropic_api_key: str = ""  # 방 정보 한줄평
+    public_data_url: str = ""  # 공공데이터 Postgres (scripts/load_public_data.py)
     public_base_url: str = "http://localhost:8000"
 
     model_config = SettingsConfigDict(

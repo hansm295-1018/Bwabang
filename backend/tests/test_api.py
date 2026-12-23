@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import pytest
 from fastapi import FastAPI
@@ -172,3 +173,90 @@ def test_frontend_serving(tmp_path: Path):
     assert c.get("/assets/app.js").text == "js"
     assert "javascript" in c.get("/assets/app.js").headers["content-type"]
     assert c.get("/api/nope").status_code == 404
+
+
+def test_room_info(client: TestClient, monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from app.routers import info
+
+    monkeypatch.setattr(settings, "anthropic_api_key", "test")
+    pid = client.post("/api/projects", json={"title": "창 큰 방", "area_m2": 20}).json()["id"]
+    assert client.put(f"/api/room-info/{pid}", json={"facing": "남"}).status_code == 404  # 아직 3D 방이 없다
+    data = {"items": [
+        {"name": "큰 창", "pos": [0, 0], "size": [0.1, 2.0, 1.5], "z": [0.7, 2.2]},
+        {"name": "화장실 창", "pos": [5, 5], "size": [0.1, 3.0, 3.0], "z": [0, 3]},
+        {"name": "침대", "pos": [1, 0], "size": [1.0, 2.0, 0.5], "z": [0, 0.5]},
+    ]}
+    html = f"<!doctype html><script>const D={json.dumps(data, ensure_ascii=False)};let x</script>"
+    assert client.post(f"/api/projects/{pid}/result-html", files={"html_file": ("r.html", html.encode(), "text/html")}).status_code == 200
+    broken = client.post("/api/projects", json={"title": "옛 형식"}).json()["id"]
+    client.post(f"/api/projects/{broken}/result-html", files={"html_file": ("r.html", b"<html>no data</html>", "text/html")})
+
+    rooms = client.get("/api/room-info").json()
+    assert [r["id"] for r in rooms] == [pid]
+    assert "침대 가까이에 폭 약 2.0m, 높이 약 1.5m 창" in rooms[0]["summary"] and "나쁘지 않을" in rooms[0]["summary"]
+    assert (rooms[0]["places"], rooms[0]["sun"], rooms[0]["area"]) == ([], None, None)
+
+    # 주소로 표를 채우면 동네 이름과 계산한 값만 남고 주소는 저장되지 않는다
+    points = [(40, "강남구", "역삼동", 37.5, 127.0), (50, "강남구", "역삼동", 37.501, 127.0)]
+    kinds = [(k, 123.0, 2) for k in ("편의점", "마트·슈퍼", "약국", "안심벨")] + [("빨래방", 1500.0, 0), ("CCTV", 900.0, 0), ("안심귀갓길", 700.0, 0)]
+    market = [("빌라·원룸", 312, [70.4, 80.0, 90.0]), ("오피스텔", 208, [88.0, 100.0, 110.0])]
+    asked, calls = [], []
+
+    class Conn:
+        __enter__ = lambda self: self
+        __exit__ = lambda *_: None
+        execute = lambda self, sql, args: asked.append(args) or NS(fetchall=lambda: points if "road_points" in sql else market if "FROM rents" in sql else kinds)
+
+    # 숫자가 섞인 한줄평은 버리고 한 번 더 쓰게 하고, 스스로 고쳐 쓴 답은 마지막 줄만 쓴다
+    texts = ["편의점이 100m예요.", "편의점이 멀어요.\n\nWait, fix.\n\n편의점이 가까워요."]
+    create = lambda **kw: calls.append(kw["messages"][0]["content"]) or NS(stop_reason="end_turn", content=[NS(type="thinking"), NS(type="text", text=texts[(len(calls) - 1) % 2])])
+    monkeypatch.setattr(info.anthropic, "Anthropic", lambda **_: NS(messages=NS(create=create)))
+    monkeypatch.setattr(info.psycopg, "connect", lambda *_, **__: Conn())
+    save = lambda **body: client.put(f"/api/room-info/{pid}", json=body)
+    done = save(address="서울특별시 강남구 봉은사로 48길 44-6, 301호", facing="남", deposit=1000, rent=60).json()
+    assert asked[0] == {"road": "봉은사로48길", "gu": "강남구"} and abs(asked[1]["lat"] - 37.5004) < 1e-9
+    assert (done["area"], done["summary"], len(calls)) == ("강남구 역삼동", "편의점이 가까워요.", 2)
+    assert done["places"][0] == {"name": "편의점", "meters": 100, "word": "바로 근처예요", "count": 2}
+    assert done["places"][3] == {"name": "빨래방", "meters": None, "word": "걸어갈 거리에 없어요", "count": 0}
+    assert [(p["name"], p["meters"]) for p in done["safety"]] == [("안심귀갓길", 100)]
+    assert done["crime"] == [{"name": "절도", "rate": 22, "seoul": 32}, {"name": "폭력", "rate": 37, "seoul": 37}]
+    # 같은 동에서 보증금 절반~두 배, 넓이 0.7~1.4배인 계약하고만 견준다
+    assert asked[2] == ("강남구", "역삼동", 500, 2000, 14, 28)
+    assert done["rents"]["kinds"][0] == {"name": "빌라·원룸", "count": 312, "low": 70, "mid": 80, "high": 90}
+    assert "월세: 동네 비슷한 방보다 낮은 편" in calls[0]
+    assert "빨래방: 걸어갈 거리에 없어요" in calls[0] and "안심" not in calls[0] and "절도" not in calls[0] and "여름" not in calls[0]
+    with get_conn() as conn:
+        assert "봉은사로" not in str([tuple(r) for r in conn.execute("SELECT * FROM room_info")])
+
+    # 방향만 바꾸면 주변 정보는 그대로 두고, 잘못된 주소는 있던 표를 건드리지 않는다
+    asked.clear()
+    north = save(facing="북", deposit=1000).json()
+    assert not asked and (north["rent"], north["rents"]) == (None, done["rents"])
+    save(facing="북", deposit=100)
+    assert asked == [("강남구", "역삼동", 50, 500, 14, 28)]  # 보증금이 바뀌면 견줄 계약을 다시 고른다
+    north = save(facing="북", deposit=1000).json()
+    assert save(rent=0).status_code == save(deposit=-1).status_code == 422
+    assert north["places"] == done["places"] and north["sun"][0] == {"season": "겨울", "hours": 0, "spans": [], "depth": None}
+    for wrong in ("부산 해운대구 해운대로 620", "역삼동 690-42", "강남구 봉은사로48길 99"):
+        assert save(address=wrong, facing="남", deposit=1000).status_code == 422
+    assert client.get("/api/room-info").json()[0] == north
+
+    # 하루 한도를 넘으면 모델을 부르지 않고 창으로 만든 한줄평을 쓴다
+    used = len(calls)
+    monkeypatch.setattr(info, "DAILY_LIMIT", 1)
+    assert "침대 가까이에" in save(facing="남").json()["summary"] and len(calls) == used
+    assert client.delete(f"/api/projects/{pid}").status_code == 200
+
+
+def test_sunlight_follows_the_window_direction():
+    from app.room_info import sun_in_words, sunlight
+
+    winter, summer = sunlight(2.08, "남")
+    assert (winter["depth"], summer["depth"]) == (3.8, 0.5) and winter["hours"] > summer["hours"]
+    assert all(s["depth"] is None and s["spans"][0][1] < 12 * 60 + 32 for s in sunlight(2.08, "동"))
+    assert all(s["depth"] is None and s["spans"][0][0] > 12 * 60 + 32 for s in sunlight(2.08, "서"))
+    assert len(sunlight(2.08, "북")[1]["spans"]) == 2  # 여름에는 아침과 저녁에 나뉘어 든다
+    assert [sun_in_words(sunlight(2.08, f)[0]) for f in ("남", "동", "북")] == [
+        "오래 듦, 한낮에 방 안쪽까지 깊이 닿음", "오전에만 잠깐 듦", "직사광이 거의 안 듦"]
